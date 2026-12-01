@@ -1,0 +1,95 @@
+
+# Redis Persistence - RDB + AOF Hybrid
+
+# 1. Hybrid Persistence란?
+
+# Redis는 RDB와 AOF를 함께 활용할 수 있다.
+#
+# RDB:
+# - 특정 시점의 데이터 상태를 스냅샷으로 저장한다.
+#
+# AOF:
+# - 데이터 변경 명령을 기록한다.
+#
+# Hybrid Persistence:
+# - AOF의 Base 파일을 RDB 형식으로 저장한다.
+# - Base 이후 발생한 변경 사항은 AOF 명령으로 기록한다.
+# - 재시작 시 RDB 형식의 Base와 이후 변경 명령을 활용해 복구한다.
+
+# 2. Hybrid Persistence 설정
+
+# aof-use-rdb-preamble
+# - yes: AOF Rewrite 시 Base 파일을 RDB 형식으로 생성한다.
+# - no: AOF Rewrite 시 Base 파일을 AOF 명령 형식으로 생성한다.
+#
+# 주의:
+# 이 설정은 AOF가 활성화된 상태에서 의미가 있다.
+
+# 3. 현재 설정 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+CONFIG GET appendonly
+CONFIG GET appendfsync
+CONFIG GET aof-use-rdb-preamble
+
+# 4. Hybrid 설정 변경
+# 실행 위치: Redis CLI
+
+CONFIG SET aof-use-rdb-preamble yes
+CONFIG GET aof-use-rdb-preamble
+
+# 예상 결과
+# aof-use-rdb-preamble
+# yes
+
+# 5. Hybrid AOF Rewrite 실행
+# 실행 위치: Redis CLI
+
+BGREWRITEAOF
+
+# 실행 결과
+# Background append only file rewriting started
+
+# 6. Rewrite 완료 확인
+# 실행 위치: Redis CLI
+
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# aof_rewrite_in_progress:0
+# aof_last_bgrewrite_status:ok
+# aof_rewrites: 이전보다 증가
+
+# 7. AOF 저장 파일 위치 확인
+# 실행 위치: Redis CLI
+
+CONFIG GET dir
+CONFIG GET appendfilename
+
+# 참고:
+# Redis 7 이상은 Multi-Part AOF 구조를 사용한다.
+# Base 파일은 RDB 형식으로 저장될 수 있고,
+# Incremental 파일은 이후 변경 명령을 기록한다.
+# Manifest 파일은 각 파일의 정보를 관리한다.
+#
+# 실제 파일 및 디렉터리 구조는 Redis 버전과 구현체에 따라 확인해야 한다.
+
+# 8. 데이터 확인
+# 실행 위치: Redis CLI
+
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+GET persistence:rewrite:test
+
+/*
+핵심:
+
+1. Hybrid Persistence는 RDB와 AOF의 장점을 함께 활용한다.
+2. aof-use-rdb-preamble yes는 AOF Base 파일을 RDB 형식으로 생성하도록 한다.
+3. Incremental AOF에는 Base 이후 변경 명령이 기록된다.
+4. BGREWRITEAOF를 실행하면 새로운 Base 파일을 생성한다.
+5. Redis 7 이상은 Multi-Part AOF 구조를 사용한다.
+6. Hybrid 방식은 초기 데이터 복구와 이후 변경 명령 복구를 결합한다.
+*/

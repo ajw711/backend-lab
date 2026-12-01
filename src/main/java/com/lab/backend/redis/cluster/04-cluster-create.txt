@@ -1,0 +1,59 @@
+[Redis Cluster - 04. Cluster 생성]
+
+1. Cluster 구성
+- 전체 노드: 6개
+- Master: 3개
+- Replica: 3개
+- Replica 수: Master당 1개
+
+2. 노드 배치
+- Master 7000 -> Replica 7003
+- Master 7001 -> Replica 7004
+- Master 7002 -> Replica 7005
+
+3. Hash Slot 분배
+- 전체 Hash Slot: 16,384개
+- Master 7000: 0~5460 (5,461개)
+- Master 7001: 5461~10922 (5,462개)
+- Master 7002: 10923~16383 (5,461개)
+
+4. Cluster 생성 명령
+memurai-cli --cluster create
+  127.0.0.1:7000
+  127.0.0.1:7001
+  127.0.0.1:7002
+  127.0.0.1:7003
+  127.0.0.1:7004
+  127.0.0.1:7005
+  --cluster-replicas 1
+
+5. 상태 확인
+CLUSTER INFO
+
+실제 확인 결과:
+- cluster_state:ok
+- cluster_slots_assigned:16384
+- cluster_slots_ok:16384
+- cluster_slots_pfail:0
+- cluster_slots_fail:0
+- cluster_known_nodes:6
+- cluster_size:3
+
+6. 노드 확인
+CLUSTER NODES
+
+확인 결과:
+- 6개 노드 모두 connected
+- Master 3개
+- Replica 3개
+- Replica별 Master 연결 확인
+- 전체 Slot 할당 확인
+
+7. 주의사항
+- 같은 PC에서 실행하므로 물리적 장애 격리는 되지 않음
+- anti-affinity 경고는 Master와 Replica가 같은 호스트에 있다는 의미
+- 운영 환경에서는 서로 다른 서버 또는 장애 도메인에 배치 권장
+
+[핵심]
+Redis Cluster 생성 시 Master들이 16,384개 Hash Slot을
+나눠 담당하고 Replica들이 각 Master의 데이터를 복제한다.

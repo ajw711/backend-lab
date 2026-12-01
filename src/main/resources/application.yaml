@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: backend
+
+  profiles:
+    active: mariadb
+
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      repositories:
+        enabled: false
+
+  jpa:
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 2
+        order_updates: false
+        generate_statistics: true
+
+  logging:
+    level:
+      org.hibernate.session.metrics: DEBUG
+
+logging:
+  level:
+    org.hibernate.session.metrics: DEBUG

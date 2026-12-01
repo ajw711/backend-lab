@@ -1,0 +1,51 @@
+[Redis Cluster - 03. 노드 실행 및 확인]
+
+1. 실행 환경
+- OS: Windows
+- Redis 호환 서버: Memurai 8.2
+- 실행 파일:
+  C:\Program Files\Memurai\memurai.exe
+- CLI:
+  C:\Program Files\Memurai\memurai-cli.exe
+
+2. 노드 구성
+- 7000
+- 7001
+- 7002
+- 7003
+- 7004
+- 7005
+
+3. 실행 방식
+- 각 노드는 독립적인 설정 파일로 실행
+- 각 노드는 독립적인 프로세스
+- 각 노드는 별도 데이터 디렉터리 사용
+- Start-Process를 이용해 6개 노드 실행
+
+4. Cluster 모드 확인
+
+명령:
+INFO cluster
+
+확인 결과:
+- 7000: cluster_enabled:1
+- 7001: cluster_enabled:1
+- 7002: cluster_enabled:1
+- 7003: cluster_enabled:1
+- 7004: cluster_enabled:1
+- 7005: cluster_enabled:1
+
+5. 실행 상태
+- 6개 노드 실행 완료
+- 6개 노드 모두 Cluster 모드 활성화
+- 노드 간 Cluster 구성은 아직 완료되지 않은 상태
+- Hash Slot 미할당 상태
+
+6. 주의사항
+- cluster_enabled:1은 Cluster 모드 활성화를 의미
+- Cluster 생성 전에는 cluster_state:fail이 나올 수 있음
+- 노드 실행과 Cluster 구성은 별도 과정
+
+[핵심]
+6개 노드의 Cluster 모드 활성화를 확인한 후
+Cluster 생성 단계로 진행한다.

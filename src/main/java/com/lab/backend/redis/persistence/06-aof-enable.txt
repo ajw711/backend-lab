@@ -1,0 +1,35 @@
+
+# Redis Persistence - AOF Enable
+
+# 1. 현재 AOF 설정 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+CONFIG GET appendonly
+CONFIG GET appendfsync
+CONFIG GET appendfilename
+CONFIG GET dir
+
+# 2. AOF 활성화
+# 실행 위치: Redis CLI
+
+CONFIG SET appendonly yes
+
+# 3. AOF 활성화 여부 확인
+# 실행 위치: Redis CLI
+
+CONFIG GET appendonly
+
+# 4. AOF 동기화 정책 확인
+# 실행 위치: Redis CLI
+
+CONFIG GET appendfsync
+
+# 5. AOF 상태 확인
+# 실행 위치: Redis CLI
+
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# aof_rewrite_in_progress:0
+# aof_last_write_status:ok

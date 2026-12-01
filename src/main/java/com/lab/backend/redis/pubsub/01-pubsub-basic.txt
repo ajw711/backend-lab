@@ -1,0 +1,45 @@
+# Subscriber
+SUBSCRIBE order
+
+# Publisher
+PUBLISH order "created"
+
+# order 채널을 구독 중인 Subscriber에게 메시지 전달
+
+
+# Redis Pub/Sub 기본 동작
+#
+# Publisher는 특정 channel에 메시지를 발행한다.
+# Subscriber는 해당 channel을 구독하고 있을 때만 메시지를 받을 수 있다.
+#
+# Channel은 메시지를 저장하는 공간이 아니라
+# 메시지를 전달하는 논리적인 경로다.
+#
+# Subscriber가 없는 상태에서 PUBLISH하면
+# 메시지는 저장되지 않고 그대로 사라진다.
+#
+# 예:
+#
+# PUBLISH order "before"
+# -> 구독자 없음
+# -> 반환값 0
+# -> 메시지 저장 안 됨
+#
+# 이후
+#
+# SUBSCRIBE order
+#
+# 을 실행해도 이전 "before" 메시지는 받을 수 없다.
+#
+# Subscriber가 연결된 상태에서
+#
+# PUBLISH order "after"
+#
+# 를 실행하면
+# 현재 구독 중인 Subscriber에게 즉시 전달된다.
+#
+# 핵심:
+#
+# Pub/Sub은 실시간 전달 방식이다.
+# 과거 메시지를 보관하지 않는다.
+# 구독 전에 발행된 메시지는 나중에 받을 수 없다.

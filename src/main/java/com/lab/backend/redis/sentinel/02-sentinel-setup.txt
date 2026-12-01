@@ -1,0 +1,219 @@
+
+Redis Sentinel - 02. Sentinel 3개 인스턴스 구성
+================================================
+
+1. 학습 목표
+------------------------------------------------
+- Sentinel 프로세스 3개 구성
+- 각 Sentinel에 독립적인 포트와 설정 파일 적용
+- 기존 Redis Primary / Replica 구성과 연결
+- Sentinel이 Master와 Replica를 정상적으로 감지하는지 확인
+
+2. 기존 Redis 구성
+------------------------------------------------
+Primary
+- Host: 127.0.0.1
+- Port: 6380
+
+Replica 1
+- Host: 127.0.0.1
+- Port: 6381
+
+Replica 2
+- Host: 127.0.0.1
+- Port: 6382
+
+주의:
+- 기존 6380 서비스 설정 및 데이터는 변경하지 않는다.
+- 기존 6381, 6382 복제 설정 및 데이터도 변경하지 않는다.
+- Sentinel은 별도 프로세스로 실행한다.
+
+3. Sentinel 구성
+------------------------------------------------
+Sentinel 1
+- Port: 26379
+- Config:
+  C:\personal\backend\redis\sentinel\sentinel-26379\sentinel-26379.conf
+
+Sentinel 2
+- Port: 26380
+- Config:
+  C:\personal\backend\redis\sentinel\sentinel-26380\sentinel-26380.conf
+
+Sentinel 3
+- Port: 26381
+- Config:
+  C:\personal\backend\redis\sentinel\sentinel-26381\sentinel-26381.conf
+
+각 Sentinel은 독립된 data 디렉터리를 사용한다.
+
+4. Sentinel 설정 파일
+------------------------------------------------
+각 Sentinel 설정 파일의 공통 구성:
+
+port <Sentinel Port>
+bind 127.0.0.1
+protected-mode yes
+loglevel notice
+logfile "<Sentinel 디렉터리>/sentinel.log"
+dir "<Sentinel 디렉터리>/data"
+
+sentinel monitor mymaster 127.0.0.1 6380 2
+sentinel down-after-milliseconds mymaster 10000
+sentinel failover-timeout mymaster 60000
+sentinel parallel-syncs mymaster 1
+
+설정 항목 설명:
+
+- port
+  Sentinel이 클라이언트 요청을 수신할 포트
+
+- bind
+  로컬 루프백 주소에서만 수신
+
+- protected-mode
+  보호 모드 활성화
+
+- logfile
+  Sentinel 로그 파일 경로
+
+- dir
+  Sentinel의 작업 디렉터리
+
+- sentinel monitor
+  감시할 Master의 이름, 주소, 포트, Quorum 설정
+
+- down-after-milliseconds
+  해당 시간 동안 Master의 응답이 없으면 SDOWN 판정 후보가 됨
+
+- failover-timeout
+  Failover 작업의 제한 시간 관련 설정
+
+- parallel-syncs
+  Failover 후 동시에 새 Master와 동기화할 Replica 수
+
+주의:
+Sentinel은 실행 중 설정 파일을 갱신할 수 있으므로
+설정 파일과 작업 디렉터리에 쓰기 권한이 필요하다.
+
+5. Sentinel 프로세스 실행
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+Sentinel 1
+Start-Process -FilePath "C:\Program Files\Memurai\memurai.exe" -ArgumentList '"C:\personal\backend\redis\sentinel\sentinel-26379\sentinel-26379.conf" --sentinel' -PassThru
+
+Sentinel 2
+Start-Process -FilePath "C:\Program Files\Memurai\memurai.exe" -ArgumentList '"C:\personal\backend\redis\sentinel\sentinel-26380\sentinel-26380.conf" --sentinel' -PassThru
+
+Sentinel 3
+Start-Process -FilePath "C:\Program Files\Memurai\memurai.exe" -ArgumentList '"C:\personal\backend\redis\sentinel\sentinel-26381\sentinel-26381.conf" --sentinel' -PassThru
+
+6. 포트 연결 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+Test-NetConnection 127.0.0.1 -Port 26379
+Test-NetConnection 127.0.0.1 -Port 26380
+Test-NetConnection 127.0.0.1 -Port 26381
+
+확인 결과:
+- 26379: TcpTestSucceeded = True
+- 26380: TcpTestSucceeded = True
+- 26381: TcpTestSucceeded = True
+
+7. Master 감시 상태 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL master mymaster
+
+확인 결과:
+- name: mymaster
+- ip: 127.0.0.1
+- port: 6380
+- flags: master
+- num-slaves: 2
+- num-other-sentinels: 2
+- quorum: 2
+- down-after-milliseconds: 10000
+
+해석:
+- Sentinel이 6380을 Master로 인식
+- Replica 2개 감지
+- 나머지 Sentinel 2개 감지
+- Quorum은 2로 설정됨
+
+8. Replica 감시 상태 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL replicas mymaster
+
+확인 결과:
+
+Replica 1
+- Port: 6381
+- flags: slave
+- master-link-status: ok
+- master-port: 6380
+- master-link-down-time: 0
+
+Replica 2
+- Port: 6382
+- flags: slave
+- master-link-status: ok
+- master-port: 6380
+- master-link-down-time: 0
+
+해석:
+- 두 Replica 모두 Sentinel에 정상 등록됨
+- 두 Replica 모두 기존 Master 6380과 연결 상태 정상
+
+9. 최종 구성
+------------------------------------------------
+
+Redis Replication
+- Primary: 127.0.0.1:6380
+- Replica: 127.0.0.1:6381
+- Replica: 127.0.0.1:6382
+
+Redis Sentinel
+- Sentinel 1: 127.0.0.1:26379
+- Sentinel 2: 127.0.0.1:26380
+- Sentinel 3: 127.0.0.1:26381
+
+Sentinel 공통 설정
+- Master 이름: mymaster
+- Quorum: 2
+- Down After: 10000ms
+- Failover Timeout: 60000ms
+- Parallel Syncs: 1
+
+10. 학습 정리
+------------------------------------------------
+- Replication은 데이터 복제를 담당한다.
+- Sentinel은 Master의 상태를 감시한다.
+- Sentinel은 Master 장애를 감지하고 Failover를 수행한다.
+- Sentinel 3개를 구성해 장애 판단을 위한 다수결 구조를 마련했다.
+- 각 Sentinel은 독립된 프로세스와 설정 파일을 사용한다.
+- Sentinel은 실행 중 Master, Replica 및 다른 Sentinel 정보를 발견하고 관리한다.
+
+현재 상태:
+- Sentinel 3개 프로세스 실행 확인
+- 3개 포트 연결 확인 완료
+- Master 6380 감지 확인 완료
+- Replica 6381, 6382 감지 확인 완료
+- 다른 Sentinel 2개 발견 확인 완료
+
+================================================
+02. Sentinel 3개 인스턴스 구성 완료
+================================================

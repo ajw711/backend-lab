@@ -1,0 +1,127 @@
+
+Redis Sentinel - 05. Recovery & Rejoin
+======================================
+
+1. 학습 목표
+------------
+- 장애가 발생한 기존 Primary의 복구 과정 이해
+- 복구된 Primary가 Replica로 재편입되는 과정 확인
+- Sentinel의 자동 재구성 동작 확인
+- 최종 Primary / Replica 토폴로지 검증
+
+2. 장애 발생 후 상태
+--------------------
+기존 구성:
+- Primary: 6380
+- Replica: 6381
+- Replica: 6382
+
+6380 장애 발생 후 Sentinel Failover:
+- 기존 Primary 6380: 중지
+- 새 Primary 6382: 승격
+- Replica 6381: 6382에 연결
+
+3. 기존 Primary 복구
+--------------------
+Windows 관리자 PowerShell:
+
+Stop-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+기존 Primary의 데이터 백업:
+- C:\Program Files\Memurai\appendonlydir
+- C:\Program Files\Memurai\dump.rdb
+
+백업 경로:
+C:\personal\backend\redis\sentinel\backup-6380-before-recovery
+
+백업된 파일:
+- appendonly.aof.5.base.rdb
+- appendonly.aof.5.incr.aof
+- appendonly.aof.manifest
+- dump.rdb
+
+4. 기존 Primary 재기동
+----------------------
+Windows 관리자 PowerShell:
+
+Start-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+IntelliJ Terminal:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380 INFO replication
+
+초기 확인 결과:
+- role:master
+
+이 시점에서 기존 Primary는 독립 Primary 상태로 기동했다.
+
+5. Sentinel 자동 재편입
+-----------------------
+Sentinel이 복구된 기존 Primary를 감지하고
+새 Primary의 Replica로 자동 재구성했다.
+
+확인 명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380 INFO replication
+
+핵심 결과:
+- role:slave
+- master_host:127.0.0.1
+- master_port:6382
+- master_link_status:up
+- master_sync_in_progress:0
+- slave_read_only:1
+
+별도의 REPLICAOF 명령 없이 자동 재편입 확인.
+
+6. 최종 토폴로지
+----------------
+Primary:
+- 6382
+
+Replicas:
+- 6380
+- 6381
+
+Sentinel:
+- 26379
+- 26380
+- 26381
+
+최종 확인 명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL master mymaster
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL replicas mymaster
+
+Master 확인:
+- port:6382
+- flags:master
+- num-slaves:2
+- num-other-sentinels:2
+- quorum:2
+
+Replica 확인:
+- 6380: flags=slave, master-link-status=ok
+- 6381: flags=slave, master-link-status=ok
+- 두 노드 모두 master-port=6382
+
+7. 핵심 정리
+------------
+- Sentinel은 장애가 발생한 Primary를 자동으로 감지한다.
+- 정상 Replica 중 하나를 새 Primary로 승격한다.
+- 기존 Primary가 복구되면 새 Primary의 Replica로 재구성한다.
+- 기존 Primary의 재기동만으로 이전 Primary 역할이 복원되는 것은 아니다.
+- Sentinel이 관리하는 Master 정보와 실제 Redis 복제 상태를 함께 확인해야 한다.
+- Replica 재편입 과정에서 기존 데이터셋이 새 Primary의 데이터로 동기화될 수 있으므로 백업이 중요하다.
+
+8. 완료 기준
+------------
+[완료] 기존 Primary 6380 중지
+[완료] Sentinel Failover로 6382 승격
+[완료] 6381이 6382의 Replica로 연결
+[완료] 기존 Primary 6380 재기동
+[완료] 6380이 6382의 Replica로 자동 재편입
+[완료] Sentinel에서 Replica 2개 정상 확인

@@ -1,0 +1,68 @@
+[Redis Cluster - 09. Resharding과 Hash Slot 재분배]
+
+1. Resharding이란?
+
+- Master 간 Hash Slot을 이동하는 작업
+- 데이터 분산 구조를 변경할 때 사용
+- 특정 Master에 집중된 Slot을 다른 Master로 분배 가능
+
+2. 현재 실습 구성
+
+- Master 7003: 기존 Slot 0~5460
+- Master 7001: 기존 Slot 5461~10922
+- Master 7002: Slot 10923~16383
+
+3. Resharding 실행
+
+명령:
+memurai-cli --cluster reshard 127.0.0.1:7001
+
+실습에서는 대화형 입력 대신 명령 인자를 사용함.
+
+- 출발 Master: 7003
+- 도착 Master: 7001
+- 이동 Slot 수: 1
+- 자동 승인: --cluster-yes
+
+4. 실제 이동 계획
+
+Moving slot 0 from 127.0.0.1:7003
+to 127.0.0.1:7001
+
+5. 이동 결과
+
+CLUSTER NODES 확인:
+
+Master 7001:
+- Slot 0
+- Slot 5461~10922
+
+Master 7003:
+- Slot 1~5460
+
+Master 7002:
+- Slot 10923~16383
+
+6. 데이터 확인
+
+명령:
+memurai-cli -c -h 127.0.0.1 -p 7001 GET product:1
+
+결과:
+keyboard
+
+- Slot 이동 후 데이터 조회 성공
+- Cluster-aware 클라이언트 라우팅 정상
+
+7. 핵심 개념
+
+- Resharding은 Hash Slot 소유권을 변경하는 작업
+- Slot과 해당 Slot의 데이터가 대상 Master로 이동
+- 이동 후 Cluster 노드들이 변경된 Slot 정보를 공유
+- 하나의 Master가 여러 개의 분리된 Slot 범위를 담당할 수 있음
+
+[핵심]
+
+Redis Cluster의 Resharding은
+Master 간 Hash Slot을 재분배하여
+데이터 분산 구조를 변경하는 기능이다.

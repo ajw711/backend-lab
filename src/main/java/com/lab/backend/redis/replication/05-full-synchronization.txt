@@ -1,0 +1,298 @@
+
+============================================================
+05. Redis Replication - Full Synchronization
+============================================================
+
+[목표]
+- Full Synchronization의 동작 원리 이해
+- Primary의 데이터가 신규 Replica로 전달되는 과정 확인
+- RDB Snapshot과 Replication Backlog의 역할 이해
+- INFO stats, INFO replication으로 복제 상태 확인
+
+------------------------------------------------------------
+1. Full Synchronization 개념
+------------------------------------------------------------
+
+Full Synchronization(Full Sync)은 Replica가 Primary의 전체 데이터를
+다시 동기화해야 할 때 수행하는 작업이다.
+
+대표적인 발생 상황:
+- 신규 Replica가 Primary에 처음 연결되는 경우
+- Replica가 기존 복제 이력을 유지하지 못하는 경우
+- Partial Synchronization이 불가능한 경우
+
+일반적인 Full Sync 과정:
+
+1) Replica가 Primary에 복제 연결 요청
+2) Primary가 Full Sync를 시작
+3) Primary가 데이터 Snapshot을 생성
+4) Snapshot 데이터를 Replica에 전달
+5) Snapshot 이후 발생한 쓰기 명령도 전달
+6) Replica가 데이터를 복구하고 Primary와 동기화
+
+Snapshot은 RDB 형식의 데이터 스냅샷이다.
+구현 및 설정에 따라 디스크를 거치지 않고 네트워크로 직접 전송할 수도 있다.
+
+주의:
+Full Sync는 전체 데이터 동기화이므로 데이터 크기가 클수록
+네트워크와 CPU, 메모리 사용량이 증가할 수 있다.
+
+------------------------------------------------------------
+2. Full Sync 실습 환경
+------------------------------------------------------------
+
+Primary:
+- Host: 127.0.0.1
+- Port: 6380
+
+기존 Replica:
+- Host: 127.0.0.1
+- Port: 6381
+
+신규 Replica:
+- Host: 127.0.0.1
+- Port: 6382
+
+6380의 기존 데이터와 설정은 유지한다.
+6381과 6382는 별도 인스턴스로 운영한다.
+
+------------------------------------------------------------
+3. Primary에 테스트 데이터 생성
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6380
+
+SET replication:fullsync:1 "primary"
+SET replication:fullsync:2 "redis"
+SET replication:fullsync:3 "memurai"
+
+DBSIZE
+
+[실행 결과]
+
+OK
+OK
+OK
+
+(integer) 24
+
+------------------------------------------------------------
+4. 신규 Replica 6382 연결
+------------------------------------------------------------
+
+[신규 인스턴스 설정]
+
+설정 파일:
+C:\personal\backend\redis\replication\replica-6382\memurai-6382.conf
+
+데이터 디렉터리:
+C:\personal\backend\redis\replication\replica-6382\data
+
+주요 설정:
+port 6382
+pidfile C:/personal/backend/redis/replication/replica-6382/memurai-6382.pid
+logfile C:/personal/backend/redis/replication/replica-6382/memurai-6382.log
+dir C:/personal/backend/redis/replication/replica-6382/data
+
+[인스턴스 실행 위치]
+IntelliJ Terminal
+PS C:\personal\backend>
+
+Start-Process -FilePath "C:\Program Files\Memurai\memurai.exe" -ArgumentList '"C:\personal\backend\redis\replication\replica-6382\memurai-6382.conf"' -PassThru
+
+[연결 확인]
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6382 PING
+
+결과:
+PONG
+
+[Replica 연결]
+Redis CLI - 6382
+
+REPLICAOF 127.0.0.1 6380
+
+결과:
+OK
+
+------------------------------------------------------------
+5. Full Sync 결과 확인
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6382
+
+INFO replication
+
+주요 결과:
+
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+master_sync_in_progress:0
+master_total_sync_attempts:1
+
+해석:
+- role:slave
+  현재 Replica 역할이다.
+
+- master_link_status:up
+  Primary와 연결되어 있다.
+
+- master_sync_in_progress:0
+  현재 진행 중인 동기화 작업이 없다.
+
+- master_total_sync_attempts:1
+  Primary와의 동기화 시도 횟수다.
+
+[데이터 검증]
+
+GET replication:fullsync:1
+GET replication:fullsync:2
+GET replication:fullsync:3
+
+결과:
+
+"primary"
+"redis"
+"memurai"
+
+해석:
+신규 Replica 6382에서 Primary의 테스트 데이터가 조회되었다.
+Full Sync 이후 데이터가 복제된 것을 확인했다.
+
+------------------------------------------------------------
+6. Primary의 Full Sync 통계 확인
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6380
+
+INFO stats
+
+확인한 결과:
+
+sync_full:2
+sync_partial_ok:1
+sync_partial_err:2
+total_forks:2
+
+해석:
+
+- sync_full
+  Primary에서 발생한 Full Synchronization 누적 횟수다.
+  신규 Replica 6382 연결 이후 2로 확인했다.
+
+- sync_partial_ok
+  성공한 Partial Synchronization 누적 횟수다.
+
+- sync_partial_err
+  실패한 Partial Synchronization 누적 횟수다.
+
+- total_forks
+  서버 프로세스에서 발생한 fork 누적 횟수다.
+
+주의:
+위 통계는 프로세스 시작 이후 누적값이다.
+특정 Replica의 연결 한 번만을 나타내는 값은 아니다.
+
+------------------------------------------------------------
+7. Replication Backlog
+------------------------------------------------------------
+
+Replication Backlog는 Primary가 Replica에 전달한
+복제 데이터를 메모리에 일정량 보관하는 버퍼다.
+
+Replica 연결이 일시적으로 끊겼다가 복구될 때
+누락된 명령을 전달하기 위해 사용한다.
+
+[실행 위치]
+Redis CLI - 6380
+
+INFO replication
+
+확인 결과:
+
+role:master
+connected_slaves:2
+
+slave0:ip=127.0.0.1,port=6381,state=online,offset=2593,lag=0
+slave1:ip=127.0.0.1,port=6382,state=online,offset=2593,lag=0
+
+master_repl_offset:2593
+
+repl_backlog_active:1
+repl_backlog_size:1048576
+repl_backlog_first_byte_offset:13
+repl_backlog_histlen:2581
+
+해석:
+
+- connected_slaves:2
+  Primary에 Replica 2대가 연결되어 있다.
+
+- repl_backlog_active:1
+  Replication Backlog가 활성화되어 있다.
+
+- repl_backlog_size:1048576
+  Backlog 최대 크기는 1MB다.
+
+- repl_backlog_first_byte_offset:13
+  현재 Backlog에서 보관 중인 데이터의 시작 Offset이다.
+
+- repl_backlog_histlen:2581
+  현재 Backlog에 보관된 데이터의 크기다.
+
+- master_repl_offset:2593
+  Primary의 현재 복제 Offset이다.
+
+주의:
+repl_backlog_size는 최대 용량이고,
+repl_backlog_histlen은 현재 사용 중인 데이터 크기다.
+
+------------------------------------------------------------
+8. Partial Sync와 Full Sync 비교
+------------------------------------------------------------
+
+[Partial Synchronization]
+
+- Replica의 기존 복제 이력을 활용한다.
+- Primary의 Backlog에 누락 데이터가 남아 있어야 한다.
+- 누락된 명령만 전달한다.
+- 전체 Snapshot 전송보다 일반적으로 비용이 적다.
+
+[Full Synchronization]
+
+- 전체 데이터 Snapshot을 다시 전달한다.
+- 신규 Replica 연결 시 대표적으로 발생한다.
+- 데이터 크기에 따라 전송 비용이 커질 수 있다.
+
+------------------------------------------------------------
+9. 핵심 정리
+------------------------------------------------------------
+
+1) Full Sync는 Replica가 Primary의 전체 데이터를 다시 동기화하는 과정이다.
+
+2) Full Sync 과정에서는 RDB 형식의 Snapshot이 전달된다.
+
+3) Snapshot 생성 중 발생한 쓰기 명령도 Replica에 전달되어야 한다.
+
+4) Replication Backlog는 Replica의 일시적인 연결 단절에 대비해
+   복제 데이터를 Primary 메모리에 보관한다.
+
+5) Replica가 재연결되었을 때 Backlog에 누락 데이터가 남아 있으면
+   Partial Sync를 수행할 수 있다.
+
+6) Backlog에 필요한 데이터가 없으면 Full Sync가 필요할 수 있다.
+
+7) Full Sync와 Partial Sync는 INFO stats의 다음 항목으로 확인한다.
+
+- sync_full
+- sync_partial_ok
+- sync_partial_err
+
+============================================================
+05. END
+============================================================

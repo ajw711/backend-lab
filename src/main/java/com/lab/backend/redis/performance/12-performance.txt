@@ -1,0 +1,83 @@
+[Redis 운영 - 12. Performance]
+
+1. 목적
+- Redis Slow Log 확인
+- Big Key 탐지 및 메모리 사용량 확인
+- Hot Key와 LFU 접근 빈도 확인
+
+2. 실습 환경
+- Memurai 8.2
+- 포트: 7006
+- maxmemory: 20MB
+- 실습 후 데이터 정리 완료
+
+3. Slow Log
+
+설정:
+CONFIG SET slowlog-log-slower-than 1000
+CONFIG SET slowlog-max-len 128
+SLOWLOG RESET
+
+- slowlog-log-slower-than:
+  기록 기준 시간
+  단위는 마이크로초(us)
+- slowlog-max-len:
+  최대 기록 보관 개수
+- SLOWLOG GET:
+  실행 시간이 기준을 초과한 명령 조회
+
+실습:
+- Lua 반복문으로 1,000,000회 연산
+- EVAL 결과: 500000500000
+- Slow Log 실행 시간: 4110us
+- 설정 기준 1000us 초과 확인
+
+4. Big Key
+
+- 하나의 Redis 키가 지나치게 큰 데이터를 보유하는 상황
+- 메모리 사용량과 명령 처리 비용에 영향을 줄 수 있음
+
+주요 명령:
+STRLEN key
+MEMORY USAGE key
+
+실습:
+- 1MB 문자열 생성
+- STRLEN: 1048576 bytes
+- MEMORY USAGE: 1310760 bytes
+
+5. Hot Key
+
+- 특정 키에 요청이 집중되는 현상
+- 특정 Redis 노드에 부하가 집중될 수 있음
+
+LFU 정책 설정:
+CONFIG SET maxmemory-policy allkeys-lfu
+
+접근 빈도 확인:
+OBJECT FREQ key
+
+실습:
+- performance:hot:key 생성
+- GET 명령 10000회 반복
+- OBJECT FREQ 결과: 50
+
+주의:
+- OBJECT FREQ는 실제 요청 횟수가 아님
+- LFU 알고리즘의 접근 빈도 추정 카운터임
+
+6. 정책 복원 및 데이터 정리
+
+CONFIG SET maxmemory-policy allkeys-lru
+FLUSHDB
+
+- 기존 LRU 정책 복원 완료
+- 전용 실습 인스턴스 7006 데이터 정리 완료
+- Sentinel 및 Cluster 데이터에 영향 없음
+
+[핵심]
+Slow Log는 느린 명령을 추적한다.
+Big Key는 단일 키의 과도한 데이터 크기를 의미한다.
+Hot Key는 특정 키로 요청이 집중되는 현상이다.
+MEMORY USAGE로 메모리 점유량을 확인한다.
+OBJECT FREQ는 LFU 접근 빈도 추정치를 확인한다.

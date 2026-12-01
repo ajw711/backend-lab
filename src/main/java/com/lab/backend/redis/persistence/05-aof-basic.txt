@@ -1,0 +1,89 @@
+
+# Redis Persistence - AOF Basic
+
+# 1. AOF (Append Only File)란?
+
+# AOF는 Redis에서 실행된 데이터 변경 명령을 파일에 기록하는 Persistence 방식이다.
+# Redis가 재시작되면 AOF 파일에 기록된 명령을 재실행하여 데이터를 복구한다.
+#
+# 예시:
+# SET user:1 "backend"
+# INCR counter
+# DEL user:2
+#
+# 위와 같은 변경 명령이 AOF에 기록되고,
+# 재시작 시 기록된 명령을 순서대로 재실행하여 데이터를 복원한다.
+
+# 2. AOF 활성화 설정
+
+# appendonly
+# - AOF 사용 여부를 설정한다.
+# - yes: AOF 활성화
+# - no: AOF 비활성화
+
+# 3. AOF 동기화 정책 (appendfsync)
+
+# appendfsync always
+# - 변경 명령이 추가될 때마다 디스크 동기화를 요청한다.
+# - 데이터 유실 가능성을 줄일 수 있다.
+# - 디스크 I/O 비용이 커질 수 있다.
+
+# appendfsync everysec
+# - 약 1초 간격으로 디스크 동기화를 요청한다.
+# - 성능과 데이터 안정성 사이의 균형을 제공한다.
+# - 장애 발생 시 일반적으로 약 1초 분량의 데이터가 유실될 수 있다.
+
+# appendfsync no
+# - Redis가 직접 동기화 시점을 결정하지 않는다.
+# - 운영체제의 디스크 기록 정책에 영향을 받는다.
+# - 데이터 유실 범위를 예측하기 어렵다.
+
+# 4. AOF 파일 확인
+
+# appendfilename
+# - AOF 파일 이름을 설정한다.
+#
+# dir
+# - Redis 데이터 파일이 저장되는 디렉터리다.
+#
+# Redis 7 이상에서는 Multi-Part AOF 구조를 사용한다.
+# - Base 파일: 기본 데이터 상태를 저장한다.
+# - Incremental 파일: 이후 변경 명령을 기록한다.
+# - Manifest 파일: Base 및 Incremental 파일 정보를 관리한다.
+#
+# 따라서 실제 AOF 파일은 appendfilename 하나만 존재하는 단순 구조가 아닐 수 있다.
+
+# 5. AOF Rewrite
+
+# AOF 파일에 명령이 계속 누적되면 파일 크기가 커질 수 있다.
+# Rewrite는 현재 데이터 상태를 재구성하는 데 필요한 명령으로 AOF를 다시 작성하여
+# 불필요하게 누적된 기록을 줄이는 작업이다.
+#
+# BGREWRITEAOF
+# - 백그라운드에서 AOF Rewrite를 수행한다.
+
+# 6. RDB와 AOF 비교
+
+# RDB
+# - 특정 시점의 데이터 스냅샷 저장
+# - 바이너리 파일
+# - 스냅샷 이후 변경 데이터가 유실될 수 있음
+# - 백업 및 복구에 유용
+
+# AOF
+# - 데이터 변경 명령 기록
+# - 기록된 명령을 재실행하여 복구
+# - appendfsync 정책에 따라 데이터 유실 범위가 달라짐
+# - 데이터 변경 내역을 더 세밀하게 보존할 수 있음
+
+/*
+핵심:
+
+1. RDB는 데이터 상태를 스냅샷으로 저장한다.
+2. AOF는 데이터 변경 명령을 기록한다.
+3. AOF 복구는 기록된 명령을 재실행하는 방식이다.
+4. appendfsync는 디스크 동기화 정책을 결정한다.
+5. everysec는 성능과 데이터 안정성 사이의 균형을 제공한다.
+6. AOF Rewrite는 누적된 기록을 정리하여 파일 크기를 줄인다.
+7. Redis 7 이상은 Multi-Part AOF 구조를 지원한다.
+*/

@@ -1,0 +1,32 @@
+
+# Redis Persistence - AOF Write
+
+# 1. AOF 테스트 데이터 입력
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+SET persistence:aof:user:1 "backend"
+SET persistence:aof:user:2 "redis"
+INCR persistence:aof:counter
+
+# 2. 데이터 확인
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+
+# 3. AOF 쓰기 상태 확인
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# aof_last_write_status:ok
+# aof_current_size: 이전보다 증가한 값
+# aof_pending_bio_fsync:0 (동기화 대기 작업이 없을 때)
+
+# 4. AOF 파일 저장 위치 확인
+CONFIG GET dir
+CONFIG GET appendfilename
+
+# 참고
+# Redis 7 이상은 Multi-Part AOF 구조를 사용하므로
+# 실제 파일은 appendonly.aof 단일 파일이 아니라
+# appendonlydir 디렉터리 내부의 여러 파일로 관리될 수 있다.

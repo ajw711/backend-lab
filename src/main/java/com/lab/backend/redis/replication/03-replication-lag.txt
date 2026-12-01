@@ -1,0 +1,154 @@
+# Redis Replication - Replication Lag과 WAIT
+
+## 1. 실습 목적
+
+Primary와 Replica 사이의 복제 진행 상태를 확인하고 비동기 복제의 특성을 이해한다.
+
+- Replication Offset 비교
+- 복제 지연(Lag) 확인
+- WAIT 명령어를 이용한 Replica ACK 대기
+- 비동기 복제의 데이터 유실 가능성 이해
+
+## 2. Replication Offset 확인
+
+### 2-1. Primary 확인
+
+```redis
+INFO replication
+```
+
+주요 항목:
+
+```text
+role:master
+connected_slaves:1
+slave0:ip=127.0.0.1,port=6381,state=online,offset=618,lag=1
+master_repl_offset:618
+```
+
+- master_repl_offset: Primary의 복제 스트림 처리 위치
+- slave0 offset: Replica가 처리한 복제 위치
+- lag: Replica와의 마지막 통신 이후 경과 시간(초)
+
+### 2-2. Replica 확인
+
+```redis
+INFO replication
+```
+
+주요 항목:
+
+```text
+role:slave
+master_link_status:up
+slave_read_repl_offset:688
+slave_repl_offset:688
+```
+
+- slave_read_repl_offset: Primary에서 읽은 복제 스트림 위치
+- slave_repl_offset: Replica에 적용한 복제 위치
+- master_link_status: Primary 연결 상태
+
+## 3. Offset 비교 시 주의사항
+
+Primary와 Replica의 offset은 조회 시점에 따라 달라질 수 있다.
+
+실습 중 확인한 값:
+
+| 조회 대상 | Offset |
+|---|---:|
+| Primary 첫 번째 조회 | 618 |
+| Replica 조회 | 688 |
+| Primary 두 번째 조회 | 772 |
+
+조회 시점이 서로 다르므로 단순히 두 값의 차이를 복제 지연으로 판단하면 안 된다.
+
+## 4. WAIT 명령어
+
+기본 Replication은 비동기 방식이다.
+
+Primary는 Replica의 복제 ACK를 기다리지 않고 쓰기 응답을 반환한다.
+
+WAIT 명령어를 사용하면 이전 쓰기 작업에 대한 Replica의 ACK를 기다릴 수 있다.
+
+### 4-1. Primary에서 데이터 저장
+
+```redis
+SET replication:wait:test "sync-check"
+```
+
+결과:
+
+```text
+OK
+```
+
+### 4-2. Replica ACK 대기
+
+```redis
+WAIT 1 5000
+```
+
+결과:
+
+```text
+(integer) 1
+```
+
+- 첫 번째 인자: ACK를 받아야 하는 Replica 수
+- 두 번째 인자: 최대 대기 시간(ms)
+- 반환값: ACK를 확인한 Replica 수
+
+### 4-3. Replica 데이터 확인
+
+```redis
+GET replication:wait:test
+```
+
+결과:
+
+```text
+"sync-check"
+```
+
+Replica에서 데이터가 정상 조회되는 것을 확인했다.
+
+## 5. 비동기 복제의 데이터 유실 가능성
+
+비동기 복제에서는 다음 상황이 발생할 수 있다.
+
+1. Primary가 쓰기 요청을 처리한다.
+2. Primary가 클라이언트에 성공 응답을 반환한다.
+3. Replica가 아직 데이터를 전달받지 못한 상태다.
+4. 이 시점에 Primary가 장애로 종료된다.
+5. Replica가 승격되면 마지막 쓰기 데이터가 없을 수 있다.
+
+따라서 기본 비동기 복제만으로는 장애 발생 시 데이터 무손실을 보장할 수 없다.
+
+## 6. WAIT의 한계
+
+WAIT는 지정한 수의 Replica가 이전 쓰기 작업을 확인할 때까지 대기한다.
+
+하지만 다음 사항을 보장하지는 않는다.
+
+- Replica의 디스크 영속성
+- 모든 장애 상황에서 데이터 무손실
+- 강력한 의미의 분산 트랜잭션
+- Primary와 Replica 간 동기식 복제
+
+즉, WAIT는 복제 ACK를 확인하는 기능이지 영속성 보장 기능은 아니다.
+
+## 7. 실습 결과
+
+- Primary와 Replica의 Replication Offset을 확인했다.
+- 비동기 복제에서 조회 시점에 따른 Offset 차이를 확인했다.
+- WAIT 명령어로 Replica 1대의 ACK를 확인했다.
+- Replica에서 실제 저장 데이터가 조회되는 것을 검증했다.
+
+## 8. 핵심 정리
+
+- Redis Replication은 기본적으로 비동기 방식이다.
+- Primary는 Replica의 복제 완료를 기다리지 않고 쓰기 응답을 반환한다.
+- Replication Offset으로 복제 진행 위치를 확인할 수 있다.
+- WAIT는 Replica의 ACK를 기다리는 기능이다.
+- WAIT를 사용해도 디스크 영속성이나 모든 장애 상황의 데이터 무손실을 보장하지 않는다.

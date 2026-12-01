@@ -1,0 +1,130 @@
+
+# Redis Persistence - Integration Test
+
+# 1. 현재 Persistence 설정 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+CONFIG GET appendonly
+CONFIG GET appendfsync
+CONFIG GET aof-use-rdb-preamble
+CONFIG GET save
+
+# 예상 설정
+# appendonly: yes
+# appendfsync: everysec
+# aof-use-rdb-preamble: yes
+
+# 2. 최종 테스트 데이터 생성
+# 실행 위치: Redis CLI
+
+SET persistence:final:user:1 "backend"
+SET persistence:final:user:2 "redis"
+SET persistence:final:counter 100
+
+# 3. 데이터 변경 명령 추가
+
+INCR persistence:final:counter
+SET persistence:final:status "completed"
+
+# 4. 최종 데이터 확인
+
+GET persistence:final:user:1
+GET persistence:final:user:2
+GET persistence:final:counter
+GET persistence:final:status
+
+# 예상 결과
+# "backend"
+# "redis"
+# "101"
+# "completed"
+
+# 5. AOF Rewrite 실행
+
+BGREWRITEAOF
+
+# 6. Rewrite 완료 확인
+
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# aof_rewrite_in_progress:0
+# aof_last_bgrewrite_status:ok
+
+# 7. AOF 쓰기 동기화 대기 상태 확인
+
+# appendfsync everysec 설정에서는 동기화가
+# 비동기적으로 진행될 수 있으므로 잠시 기다린 후 확인한다.
+
+INFO persistence
+
+# 확인 항목
+# aof_last_write_status:ok
+# aof_pending_bio_fsync:0
+# aof_delayed_fsync:0
+
+# 8. Redis CLI 종료
+
+exit
+
+# 9. Memurai 서비스 재시작
+# 실행 위치: Windows 관리자 PowerShell
+
+Stop-Service -Name "Memurai"
+Start-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+# 예상 상태: Running
+
+# 10. Redis CLI 재접속
+# 실행 위치: IntelliJ Terminal
+# 현재 경로: PS C:\personal\backend>
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380
+
+# 11. 재시작 후 Persistence 설정 확인
+# 실행 위치: Redis CLI
+
+CONFIG GET appendonly
+CONFIG GET appendfsync
+CONFIG GET aof-use-rdb-preamble
+
+# 예상 설정
+# appendonly: yes
+# appendfsync: everysec
+# aof-use-rdb-preamble: yes
+
+# 12. 재시작 후 데이터 복구 확인
+
+GET persistence:final:user:1
+GET persistence:final:user:2
+GET persistence:final:counter
+GET persistence:final:status
+
+# 예상 결과
+# "backend"
+# "redis"
+# "101"
+# "completed"
+
+# 13. 최종 Persistence 상태 확인
+
+INFO persistence
+
+# 확인 항목
+# loading:0
+# aof_enabled:1
+# aof_last_write_status:ok
+
+/*
+핵심:
+
+1. RDB는 특정 시점의 데이터 스냅샷을 저장한다.
+2. AOF는 데이터 변경 명령을 기록한다.
+3. appendfsync는 AOF의 디스크 동기화 정책을 결정한다.
+4. BGREWRITEAOF는 AOF를 현재 데이터 상태에 맞게 재구성한다.
+5. Hybrid Persistence는 RDB 형식의 Base와 Incremental AOF를 결합한다.
+6. 서비스 재시작 후 데이터 조회를 통해 복구 여부를 검증한다.
+7. 설정 파일에 영구 설정을 반영해야 재시작 후에도 설정이 유지된다.
+*/

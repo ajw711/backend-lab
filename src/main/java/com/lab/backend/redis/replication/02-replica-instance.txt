@@ -1,0 +1,179 @@
+# Redis Replication - Replica Instance 구성
+
+## 1. 실습 목적
+
+Primary와 별도의 Replica Redis 인스턴스를 구성한다.
+
+- Primary: Memurai 6380
+- Replica: Memurai 6381
+- 동일한 PC에서 별도 포트와 데이터 디렉터리를 사용한다.
+- 기존 Primary 설정 및 데이터는 변경하지 않는다.
+
+## 2. 디렉터리 구성
+
+```text
+C:\personal\backend\redis\replication\
+└── replica-6381\
+    ├── data\
+    ├── memurai-6381.conf
+    ├── memurai-6381.pid
+    └── memurai-6381.log
+```
+
+## 3. Replica 설정 파일 생성
+
+기존 Memurai 설정 파일을 복사한다.
+
+원본:
+`C:\Program Files\Memurai\memurai.conf`
+
+복사본:
+`C:\personal\backend\redis\replication\replica-6381\memurai-6381.conf`
+
+복사본에서 다음 설정을 변경한다.
+
+```conf
+port 6381
+pidfile C:/personal/backend/redis/replication/replica-6381/memurai-6381.pid
+logfile C:/personal/backend/redis/replication/replica-6381/memurai-6381.log
+dir C:/personal/backend/redis/replication/replica-6381/data
+
+appendonly yes
+appendfsync everysec
+```
+
+- Primary와 포트 분리
+- PID 파일 분리
+- 로그 파일 분리
+- 데이터 디렉터리 분리
+- AOF 설정 유지
+- Primary 원본 설정은 수정하지 않음
+
+## 4. Replica 인스턴스 실행
+
+PowerShell에서 실행한다.
+
+```powershell
+Start-Process -FilePath "C:\Program Files\Memurai\memurai.exe" -ArgumentList '"C:\personal\backend\redis\replication\replica-6381\memurai-6381.conf"' -PassThru
+```
+
+포트 응답 확인:
+
+```powershell
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6381 PING
+```
+
+예상 결과:
+
+```text
+PONG
+```
+
+## 5. Primary와 Replica 연결
+
+Replica CLI 접속:
+
+```powershell
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6381
+```
+
+Redis CLI에서 실행:
+
+```redis
+REPLICAOF 127.0.0.1 6380
+```
+
+예상 결과:
+
+```text
+OK
+```
+
+## 6. 복제 연결 상태 확인
+
+Replica CLI에서 실행:
+
+```redis
+INFO replication
+```
+
+확인 결과:
+
+```text
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+master_sync_in_progress:0
+slave_read_only:1
+```
+
+- role: Replica 역할
+- master_host: Primary 주소
+- master_port: Primary 포트
+- master_link_status: Primary 연결 상태
+- master_sync_in_progress: 전체 동기화 진행 여부
+- slave_read_only: Replica 읽기 전용 여부
+
+## 7. 데이터 복제 검증
+
+### 7-1. Primary에 데이터 저장
+
+Primary CLI 접속:
+
+```powershell
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380
+```
+
+Redis CLI:
+
+```redis
+SET replication:user:1 "backend"
+GET replication:user:1
+```
+
+예상 결과:
+
+```text
+"OK"
+"backend"
+```
+
+### 7-2. Replica에서 데이터 조회
+
+Replica CLI 접속:
+
+```powershell
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6381
+```
+
+Redis CLI:
+
+```redis
+GET replication:user:1
+```
+
+예상 결과:
+
+```text
+"backend"
+```
+
+Primary에서 저장한 데이터가 Replica에 복제된 것을 확인했다.
+
+## 8. 실습 결과
+
+- Memurai 6380을 Primary로 구성했다.
+- Memurai 6381을 별도 Replica 인스턴스로 구성했다.
+- `REPLICAOF` 명령어로 Primary와 Replica를 연결했다.
+- `INFO replication`으로 복제 연결 상태를 확인했다.
+- Primary에서 저장한 데이터가 Replica에서 조회되는 것을 검증했다.
+
+## 9. 핵심 정리
+
+- Replication은 Primary의 데이터를 Replica로 복제하는 기능이다.
+- Replica는 기본적으로 읽기 전용이다.
+- Redis Replication은 기본적으로 비동기 방식이다.
+- Replication은 데이터 복제 기능이며 Persistence와 목적이 다르다.
+- 동일한 PC에서 여러 인스턴스를 실행해도 Primary와 Replica의 동작을 실습할 수 있다.
+- 실제 서버 장애 및 네트워크 장애 상황과는 구분해야 한다.

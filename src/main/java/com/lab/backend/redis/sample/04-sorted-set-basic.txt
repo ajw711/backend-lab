@@ -1,0 +1,29 @@
+# score와 함께 사용자 저장
+ZADD ranking 100 user1
+ZADD ranking 300 user2
+ZADD ranking 200 user3
+
+# score 오름차순 조회
+ZRANGE ranking 0 -1 WITHSCORES
+
+# score 내림차순 조회
+ZREVRANGE ranking 0 -1 WITHSCORES
+
+# 특정 사용자의 score 확인
+ZSCORE ranking user2
+
+# 특정 사용자의 score 증가
+ZINCRBY ranking 50 user1
+
+# 증가 후 전체 순위 확인
+ZREVRANGE ranking 0 -1 WITHSCORES
+
+# 특정 사용자 삭제
+ZREM ranking user3
+
+Set
+→ 중복 없는 값 집합
+
+Sorted Set
+→ 중복 없는 값 + score
+→ score 기준 정렬

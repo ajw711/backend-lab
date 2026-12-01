@@ -1,0 +1,56 @@
+
+# Redis Replication - Basic
+
+/*
+목표:
+Redis Replication의 목적과 동작 원리를 이해한다.
+
+1. Replication이란?
+
+- Primary가 처리한 데이터 변경을 Replica에 복제하는 구조
+- 데이터 복제를 통해 가용성과 읽기 확장성을 확보
+- 기본적으로 비동기 복제 방식 사용
+
+2. Primary / Replica
+
+Primary:
+- 읽기 및 쓰기 요청 처리
+- 데이터 변경 명령을 Replica에 전달
+
+Replica:
+- Primary의 데이터를 복제
+- 기본적으로 읽기 전용
+- Primary와 연결이 끊어져도 기존 복제 데이터는 유지
+
+3. 복제 방식
+
+Full Synchronization:
+- 최초 복제 또는 전체 재동기화가 필요할 때 수행
+- Primary의 데이터 스냅샷을 Replica에 전달
+- 이후 변경 명령을 이어서 적용
+
+Partial Synchronization:
+- 일시적인 연결 단절 후 재연결 시도
+- 복제 backlog에 필요한 변경 이력이 남아 있으면
+  전체 데이터 대신 누락된 변경분만 전달
+
+4. 비동기 복제의 특징
+
+- Primary는 Replica의 디스크 저장 완료를 기다리지 않음
+- 복제 지연이 발생할 수 있음
+- 장애 발생 시 최근 쓰기 데이터가 유실될 가능성이 있음
+
+5. Replication과 Persistence의 차이
+
+Persistence:
+- Redis 데이터를 디스크에 저장
+- 재시작 후 데이터 복구 목적
+
+Replication:
+- Redis 데이터를 다른 Redis 인스턴스에 복제
+- 가용성 및 읽기 확장 목적
+
+핵심:
+Persistence와 Replication은 서로 대체하는 기능이 아니다.
+운영 환경에서는 두 기능을 함께 사용하는 경우가 많다.
+*/

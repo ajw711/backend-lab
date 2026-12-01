@@ -1,0 +1,301 @@
+# Redis Streams - Consumer Group
+
+/*
+목적:
+Consumer Group을 생성하고 Consumer가 이벤트를 읽고 처리하는 과정을 익힌다.
+
+실습 흐름:
+1. Consumer Group 생성
+2. Consumer를 통해 이벤트 읽기
+3. Pending 이벤트 확인
+4. XACK으로 처리 완료
+5. ACK 이후에도 Stream 데이터가 유지되는지 확인
+6. 여러 Consumer의 이벤트 분배 확인
+7. Consumer별 Pending 상태 확인
+8. XCLAIM으로 Pending 이벤트 인계
+9. 인계 결과 확인
+10. 인계받은 이벤트 ACK
+11. 나머지 이벤트 ACK
+12. Consumer Group 전체 상태 조회
+13. Consumer별 상태 조회
+14. XAUTOCLAIM으로 Pending 이벤트 자동 인계
+
+핵심:
+- Consumer Group은 여러 Consumer가 이벤트를 나눠 처리하도록 한다.
+- Consumer가 이벤트를 읽으면 Pending 상태가 된다.
+- XACK은 처리 완료를 알리고 Pending 목록에서 제거한다.
+- XCLAIM과 XAUTOCLAIM은 Pending 이벤트의 담당 Consumer를 변경한다.
+- ACK와 Stream 데이터 삭제는 별개의 작업이다.
+*/
+
+
+# 1. Consumer Group 생성
+
+XGROUP CREATE orders order-workers 0
+
+# orders: 대상 Stream
+# order-workers: Consumer Group 이름
+# 0: 기존에 저장된 이벤트부터 읽을 수 있도록 시작 위치 지정
+
+# 실행 결과
+# OK
+
+# 참고:
+# $를 지정하면 그룹 생성 이후 추가되는 이벤트부터 읽는다.
+
+
+# 2. Consumer를 통해 이벤트 읽기
+
+XREADGROUP GROUP order-workers consumer-1 COUNT 1 STREAMS orders >
+
+# order-workers: Consumer Group
+# consumer-1: Consumer 이름
+# COUNT 1: 최대 1개 이벤트 읽기
+# orders: 대상 Stream
+# >: 그룹에서 아직 전달되지 않은 새 이벤트 읽기
+
+# 실행 결과:
+# created 이벤트 반환
+
+# 참고:
+# XREADGROUP으로 이벤트를 읽으면 Pending 목록에 등록된다.
+
+
+# 3. Pending 이벤트 확인
+
+XPENDING orders order-workers
+
+# 실행 결과 예시
+# 1) (integer) 1
+# 2) "1794874591640-0"
+# 3) "1794874591640-0"
+# 4) 1) 1) "consumer-1"
+#       2) "1"
+
+# 첫 번째: Pending 이벤트 전체 개수
+# 두 번째: 가장 오래된 Pending 이벤트 ID
+# 세 번째: 가장 최근 Pending 이벤트 ID
+# 네 번째: Consumer별 Pending 이벤트 개수
+
+
+# 4. 처리 완료 알리기 - XACK
+
+XACK orders order-workers 1794874591640-0
+
+# 실행 결과
+# (integer) 1
+
+# Pending 상태에서 해당 이벤트 제거
+
+
+# 5. ACK 이후 Stream 데이터 확인
+
+XRANGE orders - +
+
+# ACK한 이벤트도 Stream에 남아 있는 것을 확인
+# XACK은 Stream 데이터를 삭제하지 않는다.
+
+
+# 6. 여러 Consumer로 이벤트 나눠 읽기
+
+# 새로운 이벤트 추가
+XADD orders * type shipped productId 1
+XADD orders * type delivered productId 1
+
+# Consumer-1이 이벤트 읽기
+XREADGROUP GROUP order-workers consumer-1 COUNT 1 STREAMS orders >
+
+# Consumer-2가 이벤트 읽기
+XREADGROUP GROUP order-workers consumer-2 COUNT 1 STREAMS orders >
+
+# Consumer-1이 다음 이벤트 읽기
+XREADGROUP GROUP order-workers consumer-1 COUNT 1 STREAMS orders >
+
+# 실습 결과
+# consumer-1: paid, delivered
+# consumer-2: shipped
+
+# 핵심:
+# 같은 Consumer Group의 Consumer들은
+# 아직 전달되지 않은 이벤트를 나눠서 가져간다.
+
+# >는 이미 전달된 이벤트를 다시 읽는 용도가 아니다.
+
+
+# 7. Pending 상태 상세 확인
+
+# Pending 요약
+XPENDING orders order-workers
+
+# Pending 상세
+XPENDING orders order-workers - + 10
+
+# 상세 결과 필드
+# 1. 이벤트 ID
+# 2. 담당 Consumer
+# 3. 마지막 전달 이후 경과 시간(ms)
+# 4. 전달 횟수
+
+# 실습 결과
+# consumer-1: paid, delivered
+# consumer-2: shipped
+# 총 Pending 이벤트: 3개
+
+
+# 8. Pending 이벤트 인계 - XCLAIM
+
+XCLAIM orders order-workers consumer-2 60000 1794874978133-0
+
+# consumer-2: 이벤트를 인계받을 Consumer
+# 60000: 최소 유휴 시간(ms)
+# 이벤트 ID: 인계할 대상 이벤트
+
+# 실습 결과
+# paid 이벤트가 consumer-1에서 consumer-2로 변경됨
+
+# 핵심:
+# XCLAIM은 지정한 이벤트 ID를 다른 Consumer에게 재할당한다.
+
+
+# 9. 인계 결과 확인
+
+XPENDING orders order-workers - + 10
+
+# 확인 사항
+# paid 이벤트 담당 Consumer: consumer-2
+# 전달 횟수: 2
+# 유휴 시간: 인계 시점부터 다시 계산
+
+
+# 10. 인계받은 이벤트 ACK
+
+XACK orders order-workers 1794874978133-0
+
+# 실행 결과
+# (integer) 1
+
+XPENDING orders order-workers
+
+# Pending 개수: 2
+
+# 핵심:
+# XCLAIM으로 인계받아도 자동으로 ACK되지 않는다.
+# 처리 완료 후 별도로 XACK해야 한다.
+
+
+# 11. 나머지 이벤트 ACK
+
+XACK orders order-workers 1794878272247-0
+XACK orders order-workers 1794878274535-0
+
+XPENDING orders order-workers
+
+# 실행 결과
+# Pending 개수: 0
+
+
+# 12. Consumer Group 전체 상태 조회
+
+XINFO GROUPS orders
+
+# 주요 항목
+# name: Consumer Group 이름
+# consumers: 등록된 Consumer 수
+# pending: 미확인 이벤트 수
+# last-delivered-id: 마지막으로 전달한 이벤트 ID
+# entries-read: 그룹에서 읽은 이벤트 수
+# lag: 아직 그룹에 전달되지 않은 이벤트 수
+
+# 실습 결과
+# consumers: 2
+# pending: 0
+# entries-read: 4
+# lag: 0
+
+
+# 13. Consumer별 상태 조회
+
+XINFO CONSUMERS orders order-workers
+
+# 주요 항목
+# name: Consumer 이름
+# pending: 해당 Consumer의 Pending 이벤트 수
+# idle: 마지막 상호작용 시도 이후 경과 시간(ms)
+# inactive: 마지막 성공적인 상호작용 이후 경과 시간(ms)
+
+# 실습 결과
+# consumer-1: pending 0
+# consumer-2: pending 0
+
+# 참고:
+# Redis 7.2부터 idle과 inactive의 의미가 구분된다.
+
+
+# 14. Pending 이벤트 자동 인계 - XAUTOCLAIM
+
+# 새로운 이벤트 추가
+XADD orders * type cancelled productId 1
+
+# consumer-1이 이벤트 읽기
+XREADGROUP GROUP order-workers consumer-1 COUNT 1 STREAMS orders >
+
+# consumer-2가 Pending 이벤트 자동 인계
+XAUTOCLAIM orders order-workers consumer-2 0 0-0 COUNT 10
+
+# 인자 설명
+# orders: 대상 Stream
+# order-workers: Consumer Group
+# consumer-2: 인계받을 Consumer
+# 0: 최소 유휴 시간(ms)
+# 0-0: Pending 목록 탐색 시작 ID
+# COUNT 10: 최대 탐색 개수
+
+# 반환값
+# 1. 다음 탐색 시작 ID
+# 2. 인계된 이벤트 목록
+# 3. Stream에서 삭제되어 Pending에서 정리된 이벤트 ID 목록
+
+# 실습 결과
+# cancelled 이벤트가 consumer-1에서 consumer-2로 인계됨
+# 다음 탐색 시작 ID: 0-0
+# 삭제된 이벤트 ID: 없음
+
+# 핵심:
+# XCLAIM: 이벤트 ID를 직접 지정하여 인계
+# XAUTOCLAIM: Pending 목록을 탐색하여 조건에 맞는 이벤트 자동 인계
+
+
+/*
+최종 정리:
+
+XGROUP CREATE
+- Consumer Group 생성
+
+XREADGROUP
+- Consumer Group을 통해 이벤트 읽기
+- 읽은 이벤트는 Pending 상태로 등록
+
+XPENDING
+- ACK되지 않은 이벤트 확인
+
+XACK
+- 이벤트 처리 완료 알림
+- Pending 목록에서 이벤트 제거
+- Stream 데이터 자체는 삭제하지 않음
+
+XCLAIM
+- 특정 Pending 이벤트를 다른 Consumer에게 인계
+
+XAUTOCLAIM
+- Pending 목록을 탐색하여 조건에 맞는 이벤트 자동 인계
+
+XINFO GROUPS
+- Consumer Group 전체 상태 조회
+
+XINFO CONSUMERS
+- Consumer별 상태 조회
+
+현재 실습 마지막 상태:
+- cancelled 이벤트는 consumer-2에 Pending 상태로 남아 있음.
+- 아직 해당 이벤트에는 XACK하지 않음.
+*/

@@ -1,0 +1,245 @@
+
+Redis Sentinel - 03. Monitoring 및 장애 감지
+================================================
+
+1. 학습 목표
+------------------------------------------------
+- Sentinel의 Master 감시 방식 이해
+- SDOWN과 ODOWN의 차이 이해
+- Quorum과 Majority의 차이 이해
+- 여러 Sentinel이 장애 정보를 공유하는 방식 이해
+- Sentinel 3개가 동일한 Master 정보를 인식하는지 확인
+
+2. Sentinel 감시 구조
+------------------------------------------------
+Sentinel은 주기적으로 Master와 Replica의 상태를 확인한다.
+
+주요 감시 대상:
+- Master 연결 상태
+- Replica 연결 상태
+- 다른 Sentinel의 존재 여부
+- Master의 장애 여부
+
+현재 구성:
+
+Redis
+- Primary: 127.0.0.1:6380
+- Replica 1: 127.0.0.1:6381
+- Replica 2: 127.0.0.1:6382
+
+Sentinel
+- Sentinel 1: 127.0.0.1:26379
+- Sentinel 2: 127.0.0.1:26380
+- Sentinel 3: 127.0.0.1:26381
+
+3. SDOWN (Subjectively Down)
+------------------------------------------------
+개별 Sentinel이 Master의 응답을 받지 못해
+주관적으로 장애 상태라고 판단한 것이다.
+
+설정:
+sentinel down-after-milliseconds mymaster 10000
+
+의미:
+- 10,000ms 동안 유효한 응답을 받지 못하면
+  해당 Sentinel은 Master를 SDOWN으로 판단할 수 있다.
+- SDOWN은 개별 Sentinel의 판단이다.
+- 다른 Sentinel도 같은 판단을 내렸다는 의미는 아니다.
+
+핵심:
+SDOWN = 개별 Sentinel의 주관적인 장애 판단
+
+4. ODOWN (Objectively Down)
+------------------------------------------------
+Sentinel들이 장애 정보를 공유하고
+설정된 Quorum 이상의 동의를 확보하면 ODOWN으로 판단한다.
+
+설정:
+sentinel monitor mymaster 127.0.0.1 6380 2
+
+현재 Quorum:
+2
+
+의미:
+- Sentinel이 Master 장애를 감지한다.
+- 다른 Sentinel에 장애 정보를 전달한다.
+- Quorum 이상의 동의를 확보하면 ODOWN으로 판단한다.
+
+핵심:
+ODOWN = Quorum을 충족한 객관적인 장애 판단
+
+주의:
+ODOWN 판정과 실제 Failover 실행 승인은 서로 다른 개념이다.
+
+5. Quorum과 Majority
+------------------------------------------------
+
+Quorum
+- Master를 ODOWN으로 판단하기 위한 동의 수
+- sentinel monitor 설정의 마지막 숫자
+- 현재 값: 2
+
+Majority
+- 실제 Failover를 승인하기 위한 Sentinel의 과반수
+- 전체 Sentinel 중 과반수
+- 현재 Sentinel 수: 3
+- Majority: 2
+
+현재 구성:
+- Sentinel 전체: 3개
+- Quorum: 2
+- Majority: 2
+
+따라서 현재 구성에서는 두 기준 모두 2개다.
+
+중요:
+Quorum과 Majority는 서로 다른 목적을 가진 기준이다.
+항상 같은 값인 것은 아니다.
+
+6. Master 감시 상태 조회
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+명령:
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL master mymaster
+
+주요 확인 항목:
+
+- name
+  감시 대상 Master 이름
+
+- ip
+  Master IP 주소
+
+- port
+  Master 포트
+
+- flags
+  Sentinel이 인식하는 Master 상태
+
+- num-slaves
+  감지한 Replica 수
+
+- num-other-sentinels
+  발견한 다른 Sentinel 수
+
+- quorum
+  장애 판단에 필요한 동의 수
+
+- down-after-milliseconds
+  SDOWN 판단에 사용되는 시간
+
+7. Sentinel 3개 상태 비교
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+Sentinel 1:
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL master mymaster
+
+Sentinel 2:
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26380 SENTINEL master mymaster
+
+Sentinel 3:
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26381 SENTINEL master mymaster
+
+확인 결과:
+
+Sentinel 26379
+- Master Port: 6380
+- flags: master
+- num-slaves: 2
+- num-other-sentinels: 2
+- quorum: 2
+
+Sentinel 26380
+- Master Port: 6380
+- flags: master
+- num-slaves: 2
+- num-other-sentinels: 2
+- quorum: 2
+
+Sentinel 26381
+- Master Port: 6380
+- flags: master
+- num-slaves: 2
+- num-other-sentinels: 2
+- quorum: 2
+
+해석:
+- 세 Sentinel 모두 동일한 Master를 감시한다.
+- 세 Sentinel 모두 Replica 2개를 인식한다.
+- 세 Sentinel 모두 나머지 Sentinel 2개를 발견했다.
+- 현재 Master는 정상 상태다.
+
+8. 장애 감지 흐름
+------------------------------------------------
+
+1) Sentinel이 Master에 주기적으로 PING을 전송한다.
+
+2) 개별 Sentinel이 일정 시간 동안 응답을 받지 못한다.
+
+3) 해당 Sentinel이 SDOWN으로 판단한다.
+
+4) Sentinel이 다른 Sentinel에 장애 정보를 공유한다.
+
+5) Quorum 이상의 동의를 확보한다.
+
+6) Master가 ODOWN으로 판단된다.
+
+7) Failover를 위한 승인 절차가 진행된다.
+
+8) 승인된 Sentinel이 Failover를 수행한다.
+
+9) 새로운 Master 정보가 Sentinel에 전파된다.
+
+9. 이번 단계 실습 결과
+------------------------------------------------
+
+- Sentinel 26379 Master 조회 완료
+- Sentinel 26380 Master 조회 완료
+- Sentinel 26381 Master 조회 완료
+- 세 Sentinel 모두 Master 6380 인식
+- 세 Sentinel 모두 Replica 2개 인식
+- 세 Sentinel 모두 다른 Sentinel 2개 인식
+- Quorum 2 확인
+- down-after-milliseconds 10000 확인
+
+현재 상태:
+- Master 6380 정상
+- Replica 6381 정상
+- Replica 6382 정상
+- Sentinel 3개 정상 감시 중
+- SDOWN / ODOWN 장애 상황은 아직 발생시키지 않음
+
+10. 핵심 정리
+------------------------------------------------
+
+SDOWN
+- 개별 Sentinel의 주관적인 장애 판단
+
+ODOWN
+- Quorum을 충족한 객관적인 장애 판단
+
+Quorum
+- ODOWN 판정에 필요한 동의 수
+
+Majority
+- Failover 승인에 필요한 과반수
+
+현재 구성:
+- Sentinel 3개
+- Quorum 2
+- Majority 2
+- SDOWN 기준 시간 10초
+
+주의:
+ODOWN이 발생했다고 무조건 Failover가 완료되는 것은 아니다.
+Failover 승인과 실제 승격 과정이 별도로 진행된다.
+
+================================================
+03. Sentinel Monitoring 및 장애 감지 완료
+================================================

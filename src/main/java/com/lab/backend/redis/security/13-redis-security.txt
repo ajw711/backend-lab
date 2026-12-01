@@ -1,0 +1,103 @@
+[Redis 운영 - 13. Redis Security]
+
+1. 목적
+- Redis ACL 사용자 생성
+- 사용자별 명령 권한 제한
+- 키 패턴별 접근 제어
+- 인증 없는 접근 차단 확인
+
+2. 실습 환경
+- Memurai 8.2
+- 포트: 7006
+- 전용 실습 인스턴스 사용
+
+3. ACL 사용자 생성
+
+ACL SETUSER appuser reset on ">LabRedis!2026" "~app:*" "+get" "+set" "+del"
+
+설정 의미:
+- reset: 기존 사용자 규칙 초기화
+- on: 사용자 활성화
+- >password: 비밀번호 설정
+- ~app:*: app:로 시작하는 키만 접근 허용
+- +get +set +del: GET, SET, DEL 명령 허용
+
+확인:
+ACL LIST
+ACL GETUSER appuser
+
+4. 사용자 인증
+
+올바른 인증 명령:
+redis-cli --user appuser -a password
+
+주의:
+-a 옵션만 사용하면 default 사용자로 인증한다.
+ACL 사용자를 지정하려면 --user 옵션이 필요하다.
+
+5. 권한 검증
+
+허용:
+SET app:test backend
+GET app:test
+
+결과:
+- SET -> OK
+- GET -> backend
+
+키 접근 제한:
+SET admin:test forbidden
+
+결과:
+- NOPERM No permissions to access a key
+
+명령 권한 제한:
+FLUSHDB
+
+결과:
+- NOPERM User appuser has no permissions
+  to run the 'flushdb' command
+
+6. 기본 사용자 비활성화
+
+ACL SETUSER default off
+
+검증:
+PING
+
+결과:
+- NOAUTH Authentication required
+
+appuser로 PING:
+- NOPERM
+- appuser에는 PING 권한이 없음
+
+7. 기본 사용자 복원
+
+- ACL SETUSER default on nopass 시도
+- default 비활성화 상태에서는 NOAUTH 발생
+- 인증 없이 ACL 변경 불가능 확인
+
+복원 방법:
+- 7006 전용 프로세스 종료
+- 기존 memurai-memory.conf로 재시작
+
+복원 확인:
+PING -> PONG
+ACL LIST -> default on nopass
+
+8. 데이터 정리
+
+FLUSHDB
+
+결과:
+- OK
+- 7006 실습 데이터 정리 완료
+- appuser는 재시작 후 초기화 확인
+
+[핵심]
+ACL은 Redis 사용자별 접근 제어 기능이다.
+명령 권한과 키 패턴을 각각 제한할 수 있다.
+--user 옵션으로 ACL 사용자를 지정해야 한다.
+default 사용자를 비활성화하면 인증 없는 접근이 차단된다.
+운영 환경에서는 최소 권한 원칙을 적용해야 한다.

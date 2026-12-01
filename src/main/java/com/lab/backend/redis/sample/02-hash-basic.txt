@@ -1,0 +1,21 @@
+# Hash 생성 - 필드 1개씩 저장
+HSET user:1 name "jinwon"
+HSET user:1 age 30
+
+# 특정 필드 조회
+HGET user:1 name
+
+# 전체 조회
+HGETALL user:1
+
+# 숫자 필드 증가
+HINCRBY user:1 age 1
+
+# 증가 결과 확인
+HGET user:1 age
+
+# 특정 필드 삭제
+HDEL user:1 age
+
+# 삭제 확인
+HGET user:1 age

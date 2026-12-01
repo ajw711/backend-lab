@@ -1,0 +1,33 @@
+# List 왼쪽에 값 추가
+LPUSH queue job1
+LPUSH queue job2
+
+# List 오른쪽에 값 추가
+RPUSH queue job3
+
+# 전체 조회
+LRANGE queue 0 -1
+
+# 왼쪽 값 꺼내기
+LPOP queue
+
+# 오른쪽 값 꺼내기
+RPOP queue
+
+# 남은 값 확인
+LRANGE queue 0 -1
+
+# List 길이 확인
+LLEN queue
+
+LPUSH
+→ 왼쪽(head)에 추가
+
+RPUSH
+→ 오른쪽(tail)에 추가
+
+LPOP / RPOP
+→ 값을 꺼내면서 삭제
+
+LRANGE 0 -1
+→ 전체 조회

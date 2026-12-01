@@ -1,0 +1,42 @@
+[Redis Cluster - 02. 노드 환경 준비]
+
+1. 실습 구성
+- OS: Windows
+- Redis 호환 서버: Memurai 8.2
+- 기존 Sentinel 구성과 분리
+- Cluster 전용 포트: 7000~7005
+
+2. 노드 구성
+- Master 후보: 7000, 7001, 7002
+- Replica 후보: 7003, 7004, 7005
+- 총 6개 노드
+
+3. Cluster Bus
+- 클라이언트 통신 포트: 7000~7005
+- 노드 간 Cluster Bus 포트: 17000~17005
+- 기본적으로 클라이언트 포트 + 10000
+
+4. 노드별 필수 설정
+- port: 노드별 클라이언트 포트
+- bind: 127.0.0.1
+- protected-mode: yes
+- cluster-enabled: yes
+- cluster-config-file: 노드별 고유 파일
+- cluster-node-timeout: 15000ms
+- dir: 노드별 데이터 디렉터리
+
+5. 디렉터리 분리 이유
+- 노드별 데이터 충돌 방지
+- 노드별 로그 분리
+- 노드별 Cluster 설정 파일 분리
+- 기존 Sentinel 데이터 보호
+
+6. 주의사항
+- 기존 6380~6382 설정 변경 금지
+- 기존 Sentinel 설정 변경 금지
+- Cluster 노드의 cluster-config-file은 Memurai가 관리
+- 실행 후 생성되는 nodes-700x.conf 파일을 직접 수정하지 않음
+
+[핵심]
+Cluster는 노드마다 독립적인 포트와 데이터 디렉터리,
+설정 파일을 가져야 한다.

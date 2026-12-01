@@ -1,0 +1,35 @@
+# Set 생성
+# 중복값은 저장되지 않음
+SADD tech java
+SADD tech spring
+SADD tech redis
+
+# 중복값 추가
+SADD tech java
+
+# 전체 값 조회
+SMEMBERS tech
+
+# 특정 값이 존재하는지 확인
+SISMEMBER tech java
+
+# 값 하나 삭제
+SREM tech redis
+
+# 삭제 후 전체 조회
+SMEMBERS tech
+
+# Set 원소 개수
+SCARD tech
+
+
+SADD
+→ 새 값 추가 시 1
+→ 이미 존재하는 값이면 0
+
+SISMEMBER
+→ 존재하면 1
+→ 없으면 0
+
+SCARD
+→ Set 원소 개수

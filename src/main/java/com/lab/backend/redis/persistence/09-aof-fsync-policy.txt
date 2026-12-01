@@ -1,0 +1,76 @@
+
+# Redis Persistence - AOF Fsync Policy
+
+# 1. 현재 설정 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+CONFIG GET appendonly
+CONFIG GET appendfsync
+
+# 2. appendfsync 정책
+
+# always
+# - 데이터 변경 명령마다 디스크 동기화를 요청한다.
+# - 데이터 유실 가능성을 최소화한다.
+# - 디스크 I/O 비용이 크고 성능이 낮아질 수 있다.
+
+# everysec
+# - 약 1초 간격으로 디스크 동기화를 요청한다.
+# - 성능과 데이터 안정성 사이의 균형을 제공한다.
+# - 장애 발생 시 일반적으로 최근 약 1초의 데이터가 유실될 수 있다.
+
+# no
+# - Redis가 직접 동기화 시점을 지정하지 않는다.
+# - 운영체제에 동기화 시점을 맡긴다.
+# - 데이터 유실 가능성과 범위를 예측하기 어렵다.
+
+# 3. 현재 정책 확인
+# 실행 위치: Redis CLI
+
+CONFIG GET appendfsync
+
+# 현재 예상 설정
+# appendfsync: everysec
+
+# 4. 정책 변경 실습
+# 실행 위치: Redis CLI
+
+CONFIG SET appendfsync always
+CONFIG GET appendfsync
+
+# always 정책 확인 후 everysec으로 복구
+
+CONFIG SET appendfsync everysec
+CONFIG GET appendfsync
+
+# 5. no 정책 확인
+
+CONFIG SET appendfsync no
+CONFIG GET appendfsync
+
+# 실습 종료 후 반드시 기존 정책으로 복구
+
+CONFIG SET appendfsync everysec
+CONFIG GET appendfsync
+
+# 6. AOF 상태 확인
+
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# aof_last_write_status:ok
+# aof_pending_bio_fsync:0
+# aof_delayed_fsync:0
+
+/*
+핵심:
+
+1. always는 매 변경 명령마다 디스크 동기화를 요청한다.
+2. everysec는 약 1초 간격으로 디스크 동기화를 요청한다.
+3. no는 운영체제에 동기화 시점을 맡긴다.
+4. 동기화 주기가 짧을수록 일반적으로 데이터 안정성이 높지만
+   디스크 I/O 비용도 증가할 수 있다.
+5. 현재 Memurai의 기존 정책은 everysec이다.
+6. 실습 종료 후 반드시 everysec으로 복구한다.
+*/

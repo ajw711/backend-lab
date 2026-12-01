@@ -1,0 +1,44 @@
+[Redis Cluster - 01. 기본 구조]
+
+1. Redis Cluster란?
+- 여러 Redis 노드에 데이터를 분산 저장하는 구조
+- Sharding을 통해 수평 확장 지원
+- Replica를 통한 장애 대응 지원
+
+2. Hash Slot
+- 전체 16,384개 Slot 사용
+- 키를 CRC16으로 해시하여 Slot 결정
+- 공식 계산식: CRC16(key) % 16384
+- 각 Master가 서로 다른 Slot 범위를 담당
+
+3. Sharding
+- 데이터를 여러 Master에 분산 저장
+- 단일 Master의 메모리 및 처리량 한계 완화
+- Redis Cluster의 핵심 수평 확장 방식
+
+4. Replica
+- Master 데이터를 복제하는 노드
+- Master 장애 발생 시 Replica 승격 가능
+- 각 Master에 Replica를 배치하여 가용성 확보
+
+5. Cluster Bus
+- 노드 간 상태 및 장애 정보 교환
+- 기본 포트: 클라이언트 포트 + 10000
+- 예: 7000 노드의 Cluster Bus 포트는 17000
+
+6. 실습 구성
+- Master: 7000, 7001, 7002
+- Replica: 7003, 7004, 7005
+- 총 6개 독립 인스턴스
+- 기존 Sentinel 환경(6380~6382)은 유지
+
+7. Sentinel과 차이
+- Sentinel: 단일 Primary 기반 고가용성
+- Cluster: 데이터 분산 저장 + 고가용성
+
+8. 핵심 정리
+- Redis Cluster는 Hash Slot 기반으로 데이터를 분산한다.
+- 총 16,384개의 Hash Slot을 사용한다.
+- Master가 Slot을 분담한다.
+- Replica는 Master 장애에 대응한다.
+- Cluster 지원 클라이언트가 필요하다.

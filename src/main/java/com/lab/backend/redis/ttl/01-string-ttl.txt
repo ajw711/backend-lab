@@ -1,0 +1,35 @@
+# 저장과 동시에 10초 TTL 설정
+SET auth:code "123456" EX 10
+
+# 값 조회
+GET auth:code
+
+# 남은 TTL 확인
+TTL auth:code
+
+
+# TTL 없이 일반 키 생성
+SET session:user:1 "active"
+
+# TTL이 없으므로 -1
+TTL session:user:1
+
+# 기존 키에 30초 TTL 설정
+EXPIRE session:user:1 30
+
+# 남은 TTL 확인
+TTL session:user:1
+
+
+# 30초 뒤 만료되는 키 생성
+SET temp:key "hello" EX 30
+
+# 현재 남은 TTL 확인
+TTL temp:key
+
+# TTL 제거
+# 키 자체는 삭제되지 않고 만료시간만 제거됨
+PERSIST temp:key
+
+# 키는 존재하지만 TTL이 없으므로 -1
+TTL temp:key

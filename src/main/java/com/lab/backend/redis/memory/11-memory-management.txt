@@ -1,0 +1,62 @@
+[Redis 운영 - 11. Memory Management]
+
+1. 목적
+- Redis 메모리 사용량 제한
+- maxmemory 설정
+- Eviction 정책 확인
+- TTL 만료 동작 확인
+
+2. 실습 환경
+- Memurai 8.2
+- 포트: 7006
+- maxmemory: 20MB
+- maxmemory-policy: allkeys-lru
+
+3. maxmemory
+- Redis가 사용할 수 있는 메모리 한도
+- 실습 설정: 20MB
+- CONFIG GET maxmemory로 확인
+- INFO memory로 실제 사용량 확인
+
+4. Eviction
+- 메모리 한도 초과 시 키 제거 정책
+- allkeys-lru:
+  전체 키 중 최근 사용되지 않은 키부터 제거
+- 메모리 한도 초과 상황을 만들기 위해
+  100KB 문자열 키 300개 생성
+- INFO stats의 evicted_keys로 제거 횟수 확인
+
+5. TTL
+- 키의 만료 시간 설정
+- SET key value EX seconds
+- TTL key로 남은 시간 확인
+- EXISTS key로 만료 여부 확인
+
+6. 검증 결과
+
+TTL:
+- SET memory:ttl:test expire EX 15 -> OK
+- TTL memory:ttl:test -> 15
+- 대기 후 EXISTS memory:ttl:test -> 0
+- TTL 만료 확인 완료
+
+Eviction:
+- 100KB 문자열 키 300개 생성
+- EVAL 실행 결과 -> completed
+- evicted_keys -> 127
+- 실제 키 제거 확인 완료
+
+메모리:
+- used_memory_human -> 19.95M
+- maxmemory_human -> 20.00M
+- 메모리 한도 근처에서 유지 확인
+
+7. 데이터 정리
+- 전용 실습 인스턴스 7006에서 FLUSHDB 실행 가능
+- 기존 Sentinel 및 Cluster 데이터에는 영향 없음
+
+[핵심]
+maxmemory는 Redis 메모리 사용 한도를 설정한다.
+Eviction은 메모리 한도 초과 시 키를 제거하는 정책이다.
+TTL은 키의 생존 시간을 제한한다.
+TTL과 Eviction은 서로 다른 기능이다.

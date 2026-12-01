@@ -1,0 +1,95 @@
+
+# Redis Persistence - AOF Rewrite
+
+# 1. AOF Rewrite란?
+
+# AOF는 데이터 변경 명령을 계속 기록하므로 파일 크기가 증가할 수 있다.
+# 동일한 Key에 여러 번 변경 명령을 실행하면 불필요한 기록이 누적될 수 있다.
+#
+# 예시:
+# SET user:1 "backend"
+# SET user:1 "redis"
+# SET user:1 "spring"
+#
+# 최종 데이터는 "spring"이지만 AOF에는 이전 변경 명령도 기록될 수 있다.
+#
+# AOF Rewrite는 현재 데이터 상태를 기준으로 필요한 명령만 재구성하여
+# AOF 파일 크기를 줄이는 작업이다.
+
+# 2. Rewrite 전 데이터 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+
+# 3. Rewrite 전 AOF 상태 확인
+# 실행 위치: Redis CLI
+
+INFO persistence
+
+# 확인 항목
+# aof_current_size
+# aof_base_size
+# aof_rewrite_in_progress
+# aof_last_bgrewrite_status
+# aof_rewrites
+
+# 4. 동일 Key에 변경 명령 반복 실행
+# 실행 위치: Redis CLI
+
+SET persistence:rewrite:test "first"
+SET persistence:rewrite:test "second"
+SET persistence:rewrite:test "third"
+SET persistence:rewrite:test "final"
+
+# 최종 값 확인
+GET persistence:rewrite:test
+
+# 예상 결과
+# "final"
+
+# 5. AOF Rewrite 실행
+# 실행 위치: Redis CLI
+
+BGREWRITEAOF
+
+# 실행 결과
+# Background append only file rewriting started
+
+# 6. Rewrite 진행 및 결과 확인
+# 실행 위치: Redis CLI
+
+INFO persistence
+
+# 확인 항목
+# aof_rewrite_in_progress:0
+# aof_last_bgrewrite_status:ok
+# aof_rewrites: 이전보다 증가
+# aof_current_size: Rewrite 이후 AOF 크기
+# aof_base_size: Rewrite 기준 Base 파일 크기
+
+# 참고
+# Rewrite는 현재 데이터 상태를 기반으로 AOF를 재구성한다.
+# 따라서 모든 환경에서 파일 크기가 반드시 감소하는 것은 아니다.
+# 데이터 양과 기존 AOF 기록량에 따라 크기가 달라진다.
+
+# 7. 최종 데이터 확인
+# 실행 위치: Redis CLI
+
+GET persistence:rewrite:test
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+
+/*
+핵심:
+
+1. AOF는 데이터 변경 명령이 누적되면서 크기가 증가할 수 있다.
+2. Rewrite는 현재 데이터 상태를 기준으로 AOF를 재구성한다.
+3. BGREWRITEAOF는 백그라운드에서 Rewrite를 수행한다.
+4. aof_rewrite_in_progress로 실행 여부를 확인한다.
+5. aof_last_bgrewrite_status로 마지막 Rewrite 성공 여부를 확인한다.
+6. Rewrite 이후에도 Redis 데이터는 유지되어야 한다.
+7. Rewrite가 항상 파일 크기를 줄이는 것은 아니다.
+*/

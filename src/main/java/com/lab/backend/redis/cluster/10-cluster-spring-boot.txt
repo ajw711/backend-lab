@@ -1,0 +1,116 @@
+
+[Redis Cluster - 10. Spring Boot 연동]
+
+1. 실습 목적
+
+- Spring Boot에서 Redis Cluster 연결
+- Cluster 노드 정보 설정
+- 데이터 저장 및 조회 검증
+- Cluster 지원 클라이언트의 자동 라우팅 확인
+
+2. 환경
+
+- Spring Boot 4.1.1
+- Spring Data Redis
+- Redisson
+- Memurai 8.2
+- Cluster 노드: 7000~7005
+
+3. Cluster 설정 파일
+
+파일:
+src/main/resources/application-cluster.yml
+
+설정:
+
+spring:
+  data:
+    redis:
+      cluster:
+        nodes:
+          - 127.0.0.1:7000
+          - 127.0.0.1:7001
+          - 127.0.0.1:7002
+          - 127.0.0.1:7003
+          - 127.0.0.1:7004
+          - 127.0.0.1:7005
+        max-redirects: 5
+      timeout: 3s
+
+app:
+  redis:
+    stream:
+      consumer-group-initializer-enabled: false
+
+4. Redis Stream 초기화 설정 분리
+
+기존 파일:
+RedisStreamConsumerConfig.java
+
+기존 ApplicationRunner가 애플리케이션 시작 시
+orders Stream의 Consumer Group을 조회하는 구조였다.
+
+Cluster에는 orders Stream이 존재하지 않아
+XINFO GROUPS 실행 시 다음 오류가 발생했다.
+
+ERR no such key
+
+해결:
+- ConditionalOnProperty 적용
+- 기본값은 true
+- Cluster 프로필에서는 false 설정
+- 기존 Redis Streams 실행 환경은 유지
+
+5. 통합 테스트
+
+파일:
+src/test/java/com/lab/backend/redis/cluster/
+RedisClusterIntegrationTest.java
+
+테스트:
+clusterPrimaryReadWriteTest()
+
+검증 내용:
+- UUID 기반 테스트 키 생성
+- user 데이터 저장 및 조회
+- order 데이터 저장 및 조회
+- product 데이터 저장 및 조회
+- 조회 결과 검증
+- finally 블록에서 테스트 데이터 삭제
+
+6. 테스트 실행
+
+명령:
+
+.\gradlew.bat test --tests "*RedisClusterIntegrationTest"
+
+실행 결과:
+
+BUILD SUCCESSFUL
+
+4 actionable tasks: 3 executed, 1 up-to-date
+
+7. 확인 사항
+
+- Spring Boot Redis Cluster 연결 성공
+- 여러 키의 저장 및 조회 성공
+- 테스트 데이터 삭제 처리
+- Cluster 프로필에서 Redis Stream 초기화 제외
+- 기존 Sentinel 설정 및 테스트 유지
+
+8. 검증 범위
+
+이번 테스트는 Spring Boot의 Cluster 연결과
+키 기반 저장·조회 라우팅을 검증했다.
+
+실행 중인 애플리케이션이 장애 조치 순간에
+자동으로 재연결되는 상황까지 검증한 것은 아니다.
+
+[핵심]
+
+Spring Data Redis와 Redisson 같은 Cluster 지원
+클라이언트를 사용하면 클라이언트가 Cluster 토폴로지를
+활용하여 키의 Hash Slot을 담당하는 노드로 요청을 전달한다.
+
+Spring Boot에서는 Cluster 노드 목록과 연결 제한 시간을
+설정하여 Redis Cluster에 연결할 수 있다.

@@ -1,0 +1,106 @@
+[Redis Cluster - 08. Master 장애와 자동 Failover]
+
+1. 실습 목적
+
+- Master 장애 발생 시 Replica 자동 승격 확인
+- 승격된 Master의 데이터 유지 확인
+- 기존 Master 복귀 후 Replica 재합류 확인
+
+2. 장애 전 구성
+
+- Master 7000 -> Replica 7003
+- Master 7001 -> Replica 7004
+- Master 7002 -> Replica 7005
+
+3. 장애 전 상태
+
+명령:
+CLUSTER INFO
+CLUSTER NODES
+
+확인 결과:
+- cluster_state:ok
+- cluster_slots_assigned:16384
+- cluster_size:3
+- 7000: Master
+- 7003: 7000의 Replica
+
+4. Master 장애 발생
+
+7000 프로세스 중단:
+Stop-Process -Id $process -Force
+
+5. 자동 Failover 결과
+
+확인 명령:
+INFO replication
+CLUSTER NODES
+
+실제 확인 결과:
+- 7000: master,fail
+- 7003: Master로 승격
+- 7003: role:master
+- 7003: Slot 0~5460 담당
+- config epoch: 7
+
+Cluster 상태:
+- cluster_state:ok
+- cluster_slots_assigned:16384
+
+6. 장애 후 데이터 확인
+
+7003에서 직접 조회:
+GET product:1
+
+결과:
+keyboard
+
+Cluster-aware CLI 조회:
+memurai-cli -c -h 127.0.0.1 -p 7001 GET product:1
+
+결과:
+keyboard
+
+- 기존 Master에 저장된 데이터 유지 확인
+- Cluster-aware 클라이언트 자동 라우팅 확인
+
+7. 기존 Master 복귀
+
+7000 프로세스 재시작:
+Start-Process `
+    -FilePath "C:\Program Files\Memurai\memurai.exe" `
+    -ArgumentList "C:\personal\backend\redis\cluster\node-7000\memurai-7000.conf" `
+    -WindowStyle Hidden
+
+8. 복귀 결과
+
+7000 INFO replication:
+
+- role:slave
+- master_host:127.0.0.1
+- master_port:7003
+- master_link_status:up
+- master_sync_in_progress:0
+
+CLUSTER NODES 확인:
+
+- 7003: Master, Slot 0~5460
+- 7000: 7003의 Replica
+- 7000 복귀 및 복제 연결 정상
+
+9. 핵심 개념
+
+- Redis Cluster는 Master 장애를 감지함
+- 정상적인 Replica가 새로운 Master로 승격됨
+- 승격된 Master가 기존 Hash Slot을 담당함
+- 기존 Master가 복귀하면 새 Master의 Replica로 합류함
+- Cluster-aware 클라이언트는 노드 정보를 기반으로 요청을 라우팅함
+
+[핵심]
+
+Redis Cluster는 Replica 자동 승격을 통해
+Master 장애에 대응한다.
+
+장애가 발생한 기존 Master가 복귀하더라도
+기존 Master 지위를 자동으로 되찾는 것이 아니라
+현재 Master의 Replica로 합류한다.

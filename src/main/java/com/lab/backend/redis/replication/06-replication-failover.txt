@@ -1,0 +1,313 @@
+
+============================================================
+06. Redis Replication - Failover
+============================================================
+
+[목표]
+- Primary와 Replica의 역할 이해
+- Replica를 독립 Primary로 승격하는 방법 학습
+- 수동 Failover 실습
+- 기존 Primary와 Replica 관계 복구
+- 수동 Failover와 Redis Sentinel의 차이 이해
+
+------------------------------------------------------------
+1. Failover 개념
+------------------------------------------------------------
+
+Failover는 Primary에 장애가 발생했을 때
+Replica를 새로운 Primary로 승격하여 서비스를 유지하는 과정이다.
+
+기본 구조:
+
+기존 Primary
+    |
+    +---- Replica 1
+    |
+    +---- Replica 2
+
+장애 발생 후:
+
+새로운 Primary
+    |
+    +---- 기존 Replica
+
+Replication 자체는 Primary 장애를 자동으로 감지하고
+Replica를 승격시키는 기능을 제공하지 않는다.
+
+자동 장애 감지 및 승격을 위해서는 Redis Sentinel과 같은
+별도의 관리 기능이 필요하다.
+
+------------------------------------------------------------
+2. Replica 상태 확인
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6382
+
+INFO replication
+
+실습 당시 확인 결과:
+
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+master_sync_in_progress:0
+slave_read_only:1
+
+해석:
+
+- role:slave
+  현재 Replica 역할이다.
+
+- master_host / master_port
+  연결된 Primary의 주소와 포트다.
+
+- master_link_status:up
+  Primary와 연결된 상태다.
+
+- master_sync_in_progress:0
+  동기화 진행 중인 작업이 없다.
+
+- slave_read_only:1
+  기본적으로 Replica는 읽기 전용이다.
+
+------------------------------------------------------------
+3. Replica를 Primary로 승격
+------------------------------------------------------------
+
+Replica는 REPLICAOF NO ONE 명령을 통해
+기존 Primary와의 복제 관계를 해제하고 독립 Primary가 될 수 있다.
+
+[실행 위치]
+Redis CLI - 6382
+
+REPLICAOF NO ONE
+
+결과:
+
+OK
+
+[상태 확인]
+
+INFO replication
+
+확인 결과:
+
+role:master
+connected_slaves:0
+
+해석:
+
+- role:master
+  6382가 독립 Primary로 승격되었다.
+
+- connected_slaves:0
+  현재 연결된 Replica가 없다.
+
+이 명령은 기존 Primary를 중단시키지 않는다.
+기존 Primary와 승격된 Replica가 동시에 Primary가 될 수 있다.
+
+이러한 상태는 Split-Brain 문제로 이어질 수 있다.
+
+------------------------------------------------------------
+4. 승격된 Primary 쓰기 테스트
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6382
+
+SET replication:failover:6382 "promoted"
+
+GET replication:failover:6382
+
+결과:
+
+OK
+"promoted"
+
+[상태 확인]
+
+INFO replication
+
+확인 결과:
+
+role:master
+connected_slaves:0
+
+master_repl_offset:2955
+
+해석:
+
+- 승격된 6382에서 쓰기 작업이 성공했다.
+- Primary 역할로 독립적인 쓰기 처리가 가능하다.
+- master_repl_offset이 증가했다.
+
+주의:
+6382에서 생성한 데이터가 자동으로 기존 Primary 6380에
+합쳐지는 것은 아니다.
+
+------------------------------------------------------------
+5. 기존 Primary와 복제 관계 복구
+------------------------------------------------------------
+
+실습에서는 기존 Primary 6380을 유지하고
+6382를 다시 Replica로 연결한다.
+
+[실행 위치]
+Redis CLI - 6380
+
+먼저 기존 Primary 상태를 확인한다.
+
+INFO replication
+
+실습 중 잘못된 명령 실행으로 6380이 Replica가 된 상황이 발생했다.
+
+기존 Primary 복구:
+
+REPLICAOF NO ONE
+
+결과:
+
+OK
+
+[상태 확인]
+
+INFO replication
+
+확인 결과:
+
+role:master
+connected_slaves:1
+
+기존 Primary 6380이 다시 Primary 역할을 수행한다.
+
+------------------------------------------------------------
+6. 6382를 기존 Primary에 재연결
+------------------------------------------------------------
+
+[실행 위치]
+Redis CLI - 6382
+
+REPLICAOF 127.0.0.1 6380
+
+결과:
+
+OK
+
+[상태 확인]
+
+INFO replication
+
+실습 최종 결과:
+
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+master_sync_in_progress:0
+master_total_sync_attempts:1
+
+해석:
+
+- 6382가 다시 Replica 역할로 변경되었다.
+- 기존 Primary 6380과 연결되었다.
+- 복제 동기화가 완료된 상태다.
+
+주의:
+6382가 독립 Primary였던 동안 생성한 데이터는
+재연결 과정에서 유지되지 않을 수 있다.
+
+기존 Primary와 Replica가 서로 다른 데이터를 보유하고 있었다면
+재연결 시 데이터가 덮어써질 수 있으므로 주의해야 한다.
+
+------------------------------------------------------------
+7. 최종 Replication 구성
+------------------------------------------------------------
+
+실습 최종 구조:
+
+Primary
+- 127.0.0.1:6380
+
+Replica 1
+- 127.0.0.1:6381
+
+Replica 2
+- 127.0.0.1:6382
+
+최종 확인 결과:
+
+[6380]
+
+role:master
+connected_slaves:2
+
+[6381]
+
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+
+[6382]
+
+role:slave
+master_host:127.0.0.1
+master_port:6380
+master_link_status:up
+
+최종 토폴로지:
+
+             Primary
+              6380
+             /    \
+            /      \
+       Replica    Replica
+         6381       6382
+
+------------------------------------------------------------
+8. 수동 Failover와 Sentinel 비교
+------------------------------------------------------------
+
+[수동 Failover]
+
+- 관리자가 장애 상황을 확인한다.
+- REPLICAOF NO ONE 명령으로 Replica를 승격한다.
+- 애플리케이션 연결 대상을 변경해야 한다.
+- 자동 장애 감지 기능이 없다.
+
+[Redis Sentinel]
+
+- Primary 상태를 지속적으로 모니터링한다.
+- 장애 여부를 판단한다.
+- 적절한 Replica를 새로운 Primary로 승격한다.
+- 다른 Replica가 새로운 Primary를 바라보도록 재구성한다.
+- 클라이언트가 새로운 Primary 주소를 확인하도록 지원한다.
+
+Sentinel은 Replication 기반의 장애 감지 및 자동 Failover를
+지원하는 별도의 관리 구성 요소다.
+
+------------------------------------------------------------
+9. 핵심 정리
+------------------------------------------------------------
+
+1) Replica는 REPLICAOF NO ONE 명령으로 독립 Primary가 될 수 있다.
+
+2) 승격된 Primary는 독립적으로 쓰기 작업을 수행할 수 있다.
+
+3) 기존 Primary와 승격된 Primary가 동시에 존재하면
+   Split-Brain 문제가 발생할 수 있다.
+
+4) 기존 Primary를 복구한 후 Replica를 다시 연결할 수 있다.
+
+5) Replica 재연결 시 기존 Primary의 데이터가 기준이 된다.
+   Replica에서 독립적으로 생성한 데이터가 유실될 수 있다.
+
+6) Replication만으로는 자동 Failover를 제공하지 않는다.
+
+7) 자동 장애 감지와 승격을 위해 Redis Sentinel을 사용할 수 있다.
+
+============================================================
+06. END
+============================================================

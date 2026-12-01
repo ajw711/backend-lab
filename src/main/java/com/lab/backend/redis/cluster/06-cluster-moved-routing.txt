@@ -1,0 +1,51 @@
+[Redis Cluster - 06. 데이터 저장과 MOVED 응답]
+
+1. 데이터 저장
+- 각 Master에 데이터 저장
+- 키의 Hash Slot에 따라 담당 Master 결정
+
+2. 실습 데이터
+- product:1 -> Master 7000
+  값: keyboard
+- user:1 -> Master 7001
+  값: backend
+- order:1 -> Master 7002
+  값: completed
+
+3. MOVED 응답
+- 담당하지 않는 Master에 요청하면 발생
+- 해당 키의 Hash Slot과 담당 노드 주소 반환
+
+실제 확인 결과:
+MOVED 10778 127.0.0.1:7001
+
+- 10778: Hash Slot
+- 127.0.0.1:7001: 담당 Master
+
+4. 직접 라우팅
+- 7001에서 GET user:1 실행
+- 결과: backend
+- 정상 조회 확인
+
+5. Cluster-aware 클라이언트
+- MOVED 응답을 처리하여 담당 노드로 요청 전달
+- Redis CLI에서는 -c 옵션으로 확인 가능
+
+실행 명령:
+memurai-cli -c -h 127.0.0.1 -p 7000 GET user:1
+
+실제 결과:
+backend
+
+6. 주의사항
+- 일반 CLI는 기본적으로 MOVED 응답을 자동 처리하지 않음
+- -c 옵션은 Cluster 리다이렉션을 활성화
+- Spring Data Redis 등 Cluster 지원 클라이언트도
+  노드 정보를 활용해 요청을 라우팅함
+
+[핵심]
+Redis Cluster에서는 키의 Hash Slot을 담당하는 Master에
+요청해야 한다.
+
+MOVED는 잘못된 노드로 요청했을 때
+정확한 담당 노드로 이동하도록 알려주는 응답이다.

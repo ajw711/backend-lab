@@ -1,0 +1,226 @@
+
+Redis Sentinel - 04. Automatic Failover
+================================================
+
+1. 학습 목표
+------------------------------------------------
+- Primary 장애 상황 재현
+- Sentinel의 장애 감지 과정 확인
+- SDOWN 및 ODOWN 이후 Failover 진행 과정 이해
+- Replica가 새로운 Primary로 승격되는 과정 확인
+- 나머지 Replica가 새로운 Primary에 재연결되는지 확인
+
+2. 실습 전 구성
+------------------------------------------------
+기존 Redis 구성:
+
+Primary
+- 127.0.0.1:6380
+
+Replica 1
+- 127.0.0.1:6381
+
+Replica 2
+- 127.0.0.1:6382
+
+Sentinel
+- 127.0.0.1:26379
+- 127.0.0.1:26380
+- 127.0.0.1:26381
+
+Sentinel 설정:
+- Master 이름: mymaster
+- Quorum: 2
+- Down After: 10000ms
+- Failover Timeout: 60000ms
+
+3. Primary 중지
+------------------------------------------------
+실행 위치:
+Windows 관리자 PowerShell
+
+명령:
+
+Stop-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+실행 결과:
+- Memurai Status: Stopped
+
+의미:
+- 기존 Primary 6380 서비스 중지
+- Replica 6381, 6382는 계속 실행
+- Sentinel 3개도 계속 실행
+
+주의:
+기존 Primary 중지 시 Replication 연결이 끊어진다.
+Sentinel이 장애를 감지할 수 있도록 기다린다.
+
+4. Sentinel 장애 감지
+------------------------------------------------
+설정:
+sentinel down-after-milliseconds mymaster 10000
+
+의미:
+- Master 응답이 일정 시간 없으면 SDOWN 판정
+- Sentinel 간 장애 정보 공유
+- Quorum 이상의 동의가 확보되면 ODOWN 판정
+
+이번 실습에서 확인한 결과:
+- 기존 Master 6380 장애 감지
+- Sentinel이 Failover 진행
+- 새로운 Primary 주소를 6382로 변경
+
+5. Sentinel Master 조회
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL master mymaster
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26380 SENTINEL master mymaster
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26381 SENTINEL master mymaster
+
+확인 결과:
+세 Sentinel 모두 동일한 정보를 반환했다.
+
+- ip: 127.0.0.1
+- port: 6382
+- flags: master
+- num-slaves: 2
+- num-other-sentinels: 2
+- quorum: 2
+- config-epoch: 1
+
+해석:
+- 기존 Primary 6380에서 6382로 Master 주소 변경
+- 세 Sentinel 모두 변경된 Master 정보 인식
+- config-epoch가 0에서 1로 증가
+
+6. 새로운 Primary 역할 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6382 INFO replication
+
+확인 결과:
+- role: master
+- connected_slaves: 1
+- slave0: port=6381
+- master_failover_state: no-failover
+
+해석:
+- 6382가 실제 Primary로 승격됨
+- 6381이 6382에 연결됨
+- Failover 절차가 종료됨
+
+7. 기존 Replica 역할 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6381 INFO replication
+
+확인 결과:
+- role: slave
+- master_host: 127.0.0.1
+- master_port: 6382
+- master_link_status: up
+- master_sync_in_progress: 0
+
+해석:
+- 6381은 Replica 역할 유지
+- 새로운 Primary 6382에 연결
+- Replication 연결 정상
+
+8. Sentinel Replica 목록 확인
+------------------------------------------------
+실행 위치:
+IntelliJ Terminal
+PS C:\personal\backend>
+
+명령:
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 26379 SENTINEL replicas mymaster
+
+확인 결과:
+
+Replica 6381
+- flags: slave
+- master-link-status: ok
+- master-port: 6382
+
+기존 Primary 6380
+- flags: s_down,slave
+- master-link-status: err
+- master-port: 0
+- runid: ""
+
+해석:
+- 6381은 새 Primary 6382의 정상 Replica
+- 6380은 응답이 없어 SDOWN 상태
+- Sentinel이 기존 장애 서버와 새 복제 구성을 구분
+
+9. 최종 구성
+------------------------------------------------
+
+새로운 Primary
+- 127.0.0.1:6382
+
+Replica
+- 127.0.0.1:6381
+
+기존 Primary
+- 127.0.0.1:6380
+- 서비스 중지
+- Sentinel에서 SDOWN으로 감지
+
+Sentinel
+- 26379
+- 26380
+- 26381
+
+10. 핵심 개념 정리
+------------------------------------------------
+
+Automatic Failover
+
+1) Sentinel이 Primary 장애 감지
+2) SDOWN 판정
+3) Sentinel 간 장애 정보 공유
+4) Quorum 충족 후 ODOWN 판정
+5) Failover 승인 절차
+6) 적절한 Replica 선정
+7) Replica를 새로운 Primary로 승격
+8) 나머지 Replica를 새 Primary에 연결
+9) Sentinel이 변경된 Master 정보 공유
+
+중요:
+- Sentinel은 기존 Primary를 자동으로 복구하지 않는다.
+- 장애가 발생한 기존 Primary는 별도 복구 및 재편입이 필요하다.
+- Failover 이후 애플리케이션은 Sentinel을 통해 새 Primary 주소를 조회해야 한다.
+
+11. 실습 결과
+------------------------------------------------
+- 기존 Primary 6380 중지 완료
+- Sentinel 자동 장애 감지 완료
+- 새 Primary 6382 승격 확인
+- Replica 6381의 새 Primary 연결 확인
+- 세 Sentinel의 Master 주소 변경 확인
+- 기존 Primary 6380의 SDOWN 확인
+- config-epoch 1 확인
+
+================================================
+04. Sentinel Automatic Failover 완료
+================================================

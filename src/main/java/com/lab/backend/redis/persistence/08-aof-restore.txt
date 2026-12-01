@@ -1,0 +1,61 @@
+
+# Redis Persistence - AOF Restore
+
+# 1. 재시작 전 데이터 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+
+# 예상 결과
+# "backend"
+# "redis"
+# "1"
+
+# 2. Redis CLI 종료
+# 실행 위치: Redis CLI
+
+exit
+
+# 3. Memurai 서비스 중지
+# 실행 위치: Windows 관리자 PowerShell
+
+Stop-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+# 예상 상태: Stopped
+
+# 4. Memurai 서비스 시작
+# 실행 위치: Windows 관리자 PowerShell
+
+Start-Service -Name "Memurai"
+Get-Service -Name "Memurai"
+
+# 예상 상태: Running
+
+# 5. Redis CLI 재접속
+# 실행 위치: IntelliJ Terminal
+# 현재 경로: PS C:\personal\backend>
+
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380
+
+# 6. 복구 데이터 확인
+# 실행 위치: Redis CLI (127.0.0.1:6380>)
+
+GET persistence:aof:user:1
+GET persistence:aof:user:2
+GET persistence:aof:counter
+
+# 예상 결과
+# "backend"
+# "redis"
+# "1"
+
+# 7. Persistence 상태 확인
+INFO persistence
+
+# 확인 항목
+# aof_enabled:1
+# loading:0
+# aof_last_write_status:ok

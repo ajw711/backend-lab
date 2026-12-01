@@ -1,0 +1,44 @@
+# Redis Persistence - RDB Save
+
+# 1. 테스트 데이터 생성
+SET persistence:rdb:user:1 "backend"
+SET persistence:rdb:user:2 "redis"
+
+# 2. 마지막 저장 시각 확인
+LASTSAVE
+
+# 3. 백그라운드 RDB 저장
+BGSAVE
+
+# 4. 저장 상태 확인
+INFO persistence
+
+# 확인 항목
+# rdb_bgsave_in_progress: 0
+# rdb_last_bgsave_status: ok
+# rdb_changes_since_last_save: 0
+
+# 5. RDB 파일 저장 경로 확인
+CONFIG GET dir
+CONFIG GET dbfilename
+
+# 현재 Memurai 환경
+# dir: C:/Program Files/Memurai
+# dbfilename: dump.rdb
+# 전체 경로: C:/Program Files/Memurai/dump.rdb
+
+# 6. 동기 RDB 저장
+SAVE
+
+# SAVE 결과: OK
+
+/*
+핵심:
+
+1. RDB는 특정 시점의 메모리 데이터를 스냅샷으로 저장한다.
+2. SAVE는 동기 방식으로 저장하며 저장 중 Redis 요청 처리가 차단된다.
+3. BGSAVE는 백그라운드에서 저장한다.
+4. LASTSAVE는 마지막 저장 시각을 확인한다.
+5. INFO persistence로 저장 진행 상태와 성공 여부를 확인한다.
+6. CONFIG GET dir와 dbfilename으로 RDB 파일 경로를 확인한다.
+*/

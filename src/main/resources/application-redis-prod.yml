@@ -1,0 +1,12 @@
+﻿spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:7006}
+      connect-timeout: 2s
+      timeout: 3s
+
+app:
+  redis:
+    stream:
+      consumer-group-initializer-enabled: false

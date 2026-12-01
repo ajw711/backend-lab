@@ -1,0 +1,20 @@
+# 결과
+# user:1:name -> jinwon
+# counter -> 1
+
+# 정리
+# INCR / DECR는 Redis의 원자 연산
+
+SET user:1:name "jinwon"
+GET user:1:name
+
+SET counter 0
+INCR counter
+INCR counter
+GET counter
+
+DECR counter
+GET counter
+
+
+

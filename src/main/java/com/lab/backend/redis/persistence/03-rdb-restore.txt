@@ -1,0 +1,49 @@
+
+# Redis Persistence - RDB Restore
+
+# 1. 현재 테스트 데이터 확인
+GET persistence:rdb:user:1
+GET persistence:rdb:user:2
+
+# 예상 결과
+# "backend"
+# "redis"
+
+# 2. RDB 파일 저장 위치 확인
+CONFIG GET dir
+CONFIG GET dbfilename
+
+# 현재 환경
+# C:/Program Files/Memurai/dump.rdb
+
+# 3. Memurai 서버 정상 종료
+# 관리자 권한 PowerShell에서 실행
+# Memurai 서비스 이름은 먼저 확인한다.
+Get-Service *Memurai*
+
+# 서비스 이름 확인 후 정상 종료
+Stop-Service -Name "Memurai"
+
+# 4. Memurai 서버 재시작
+Start-Service -Name "Memurai"
+
+# 5. Redis CLI 재접속
+# PowerShell
+& "C:\Program Files\Memurai\memurai-cli.exe" -p 6380
+
+# 6. 복구 데이터 확인
+GET persistence:rdb:user:1
+GET persistence:rdb:user:2
+
+# 예상 결과
+# "backend"
+# "redis"
+
+/*
+핵심:
+
+1. RDB 파일은 특정 시점의 메모리 데이터를 저장한다.
+2. Redis 서버가 재시작되면 RDB 파일을 읽어 데이터를 복구한다.
+3. RDB 저장 이후 변경된 데이터는 마지막 저장 시점에 따라 유실될 수 있다.
+4. 서버 재시작 후 GET 명령으로 데이터 복구 여부를 확인한다.
+*/
